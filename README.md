@@ -37,13 +37,7 @@ bash scripts/ollama_smoketest.sh
 Expect a JSON response containing `"done":true`.
 
 ### 5. Google Cloud OAuth (Gmail)
-This is set up in Phase 1; for Phase 0 you only need to know it's coming.
-1. Create a Google Cloud project
-2. Enable the Gmail API
-3. Configure the OAuth consent screen (External, testing mode, add your own Gmail as a test user)
-4. Create an OAuth 2.0 Client ID of type **Desktop app**
-5. Download the JSON as `credentials.json` into the project root
-6. `token.json` will be created automatically on first auth (Phase 1)
+See **Phase 1 — Gmail** below. For Phase 0, no Gmail setup is required.
 
 ### 6. Telegram bot
 1. In Telegram, open chat with `@BotFather` → `/newbot` → follow prompts → copy the bot token
@@ -77,5 +71,46 @@ emailtriage/
 └── README.md
 ```
 
+## Phase 1 — Gmail (read-only, multi-account)
+
+### 1. Google Cloud project
+1. Create a Google Cloud project (or reuse one)
+2. Enable the **Gmail API**
+3. Configure the OAuth consent screen as **External**, add your own Gmail as a test user during setup
+4. Create OAuth credentials of type **Desktop app**, download as `credentials.json` into the project root
+5. **Publish app to Production** (consent screen → "Publish app")
+
+> Publishing is required because Google expires refresh tokens after **7 days** while the app is in Testing — a daily cron would break weekly. As the sole developer and sole user on your own Google account(s), no Google verification is required for the `gmail.readonly` scope.
+
+The same `credentials.json` is shared across all accounts.
+
+### 2. Configure accounts in `.env`
+```bash
+GMAIL_CREDENTIALS_PATH=./credentials.json
+GMAIL_ACCOUNTS=personal             # comma-separated, e.g. "personal,work"
+GMAIL_TOKEN_DIR=./secrets/tokens    # per-account tokens go here
+```
+
+### 3. Authorize each account (one-time)
+```bash
+python scripts/gmail_auth.py
+```
+A browser opens **once per account** listed in `GMAIL_ACCOUNTS`. Sign in with the Google account matching the name printed in the banner. Tokens are written to `<GMAIL_TOKEN_DIR>/<name>.json`.
+
+To re-authorize a single account:
+```bash
+python scripts/gmail_auth.py --account personal
+```
+
+### 4. Verify the fetch
+```bash
+python scripts/gmail_smoketest.py
+```
+You should see one `=== account: <name> ===` section per account, each beginning with `Fetched N emails` followed by per-email blocks.
+
+### Adding a new account later
+1. Append the new name to `GMAIL_ACCOUNTS` in `.env`
+2. `python scripts/gmail_auth.py --account <new-name>`
+
 ## Status
-Phase 0 (bootstrap). See [specs/roadmap.md](specs/roadmap.md) for upcoming phases.
+Phase 1 (Gmail read-only fetch). See [specs/roadmap.md](specs/roadmap.md) for upcoming phases.
