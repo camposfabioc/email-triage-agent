@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
 
 HOST="${OLLAMA_HOST:-http://localhost:11434}"
-MODEL="${OLLAMA_MODEL:-qwen3.5:9b}"
+MODEL="${OLLAMA_MODEL:-qwen2.5:3b}"
 
 echo "POST ${HOST}/api/generate (model=${MODEL})"
 curl -sS "${HOST}/api/generate" \

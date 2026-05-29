@@ -7,9 +7,10 @@
 
 ## Local LLM
 - **Ollama** as the model server (HTTP API on `localhost:11434`)
-- Default model: **`qwen3.5:9b`** (user choice; pulled via `ollama pull` during setup)
-- Prompt: structured classification + 1-sentence summary; JSON output enforced via prompt + validation
-- Model is configurable via env var so it can be swapped without code change
+- Default model: **`qwen2.5:3b`** (q4_K_M, ~2 GB RAM, ~5–10s per email on RPi 5 CPU)
+- Prompt: structured classification + 1-sentence summary in **Brazilian Portuguese**; JSON output enforced via Ollama's `format: "json"` plus app-level validation
+- Model and host are configurable via env vars (`OLLAMA_MODEL`, `OLLAMA_HOST`) so they can be swapped without code change
+- Larger alternatives evaluated post-MVP on RPi 5 / 8 GB: `qwen2.5:7b` (q4, ~4.5 GB, slower) for accuracy tuning
 
 ## Email access
 - **Gmail API** via `google-api-python-client` + `google-auth-oauthlib`
@@ -23,7 +24,8 @@
 - Each stage is a pure function where practical, to keep testing simple
 
 ## Scheduling
-- **System cron** entry: `0 7 * * *` invoking the project's entrypoint via a wrapper script that loads env vars and logs to a file
+- **System cron** entry on the Raspberry Pi: `0 7 * * *` invoking the project's entrypoint via a wrapper script that loads env vars and logs to a file
+- The Pi is always-on, so no wake-on-RTC or systemd timer required
 - Logs to `~/.local/state/emailtriage/run.log` with daily rotation (optional)
 
 ## Notification
@@ -53,6 +55,13 @@ emailtriage/
 ├── requirements.txt
 └── README.md
 ```
+
+## Deployment target
+- **Hardware**: Raspberry Pi 5, 8 GB RAM, official RPi SSD Kit 512 GB (M.2 HAT+ + NVMe SSD 2230), booting from NVMe
+- **OS**: Raspberry Pi OS (64-bit, Debian 12 / bookworm) with Python 3.11+
+- **Always-on**: powered 24/7 so cron fires reliably; no suspend/resume handling needed
+- **Ollama on-device**: model files live on the NVMe; Ollama runs as a systemd service on `localhost:11434`
+- **Development**: code, tests, and lint run on a separate PC; deploys to the Pi via `git pull` + `pip install -r requirements.txt`. Ollama may also be installed on the dev PC for end-to-end local testing of the classifier, but tests must not require it (the HTTP layer is mocked).
 
 ## Out of stack (explicit non-choices)
 - LangGraph / CrewAI — rejected: overkill for a linear 4-step pipeline

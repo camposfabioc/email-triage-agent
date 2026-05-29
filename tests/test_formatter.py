@@ -1,0 +1,287 @@
+"""Phase 3 unit tests — digest formatter (pure, no I/O)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+
+import pytest
+
+from emailtriage.classifier import Classification
+from emailtriage.formatter import (
+    CATEGORY_ORDER,
+    TELEGRAM_MAX_CHARS,
+    ClassifiedEmail,
+    _render_email_block,
+    _truncate_email_block,
+    build_digest,
+)
+from emailtriage.gmail_client import Email
+
+
+def _ce(
+    account: str = "personal",
+    from_: str = "alice@example.com",
+    subject: str = "Hi",
+    category: str = "ACTION",
+    summary: str = "Faça algo importante hoje.",
+    body_text: str = "olá",
+) -> ClassifiedEmail:
+    email = Email(
+        account=account,
+        from_=from_,
+        subject=subject,
+        snippet="snippet",
+        body_text=body_text,
+        received_at=datetime(2026, 5, 28, tzinfo=timezone.utc),
+    )
+    return ClassifiedEmail(
+        account=account,
+        email=email,
+        classification=Classification(category=category, summary=summary),
+    )
+
+
+def _assert_chunk_budgets(chunks: list[str]) -> None:
+    for i, c in enumerate(chunks):
+        assert len(c) <= TELEGRAM_MAX_CHARS, f"chunk {i} exceeds limit: {len(c)}"
+
+
+# --- Header / footer / empty input ---
+
+
+def test_empty_input_returns_single_header_plus_footer_chunk():
+    chunks = build_digest([], today=date(2026, 5, 28))
+    assert len(chunks) == 1
+    assert chunks[0] == (
+        "EmailTriage — 28/05/2026 — 0 e-mails\n\n"
+        "ACTION: 0 | FYI: 0 | NOISE: 0"
+    )
+
+
+def test_today_defaults_to_today_when_none(monkeypatch):
+    chunks = build_digest([])
+    # We only check the header shape; today's date string is volatile.
+    first = chunks[0].splitlines()[0]
+    assert first.startswith("EmailTriage — ")
+    assert first.endswith(" — 0 e-mails")
+
+
+def test_header_total_matches_item_count():
+    items = [_ce(subject=f"s{i}") for i in range(7)]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    assert chunks[0].splitlines()[0] == "EmailTriage — 28/05/2026 — 7 e-mails"
+
+
+def test_footer_counts_per_category_including_zeros():
+    items = [
+        _ce(category="ACTION"),
+        _ce(category="ACTION"),
+        _ce(category="NOISE"),
+    ]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    assert chunks[-1].endswith("ACTION: 2 | FYI: 0 | NOISE: 1")
+
+
+# --- Grouping / ordering ---
+
+
+def test_subject_fallback_when_empty():
+    items = [_ce(subject="")]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    assert "(sem assunto)" in chunks[0]
+
+
+def test_accounts_preserve_input_order():
+    items = [
+        _ce(account="work"),
+        _ce(account="personal"),
+        _ce(account="work"),
+    ]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    text = chunks[0]
+    assert text.index("=== account: work ===") < text.index("=== account: personal ===")
+
+
+def test_categories_render_in_fixed_order_within_account():
+    items = [
+        _ce(category="NOISE", subject="n1"),
+        _ce(category="ACTION", subject="a1"),
+        _ce(category="FYI", subject="f1"),
+        _ce(category="ACTION", subject="a2"),
+    ]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    text = chunks[0]
+    i_action = text.index("[ACTION]")
+    i_fyi = text.index("[FYI]")
+    i_noise = text.index("[NOISE]")
+    assert i_action < i_fyi < i_noise
+
+
+def test_items_within_category_preserve_input_order():
+    items = [
+        _ce(category="ACTION", subject="first"),
+        _ce(category="ACTION", subject="second"),
+        _ce(category="ACTION", subject="third"),
+    ]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    text = chunks[0]
+    assert text.index("first") < text.index("second") < text.index("third")
+
+
+def test_empty_categories_are_omitted():
+    items = [_ce(category="ACTION"), _ce(category="NOISE")]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    text = chunks[0]
+    assert "[ACTION]" in text
+    assert "[NOISE]" in text
+    assert "[FYI]" not in text
+
+
+def test_accounts_with_zero_items_are_omitted():
+    # No way to inject an empty account; this is a property of _group:
+    # accounts only appear if at least one item references them.
+    items = [_ce(account="personal")]
+    text = build_digest(items, today=date(2026, 5, 28))[0]
+    assert "=== account: personal ===" in text
+    assert "=== account: work ===" not in text
+
+
+# --- Per-email block shape ---
+
+
+def test_email_block_is_three_lines():
+    item = _ce(
+        from_="bob@example.com",
+        subject="Reunião amanhã",
+        category="ACTION",
+        summary="Confirme presença na reunião de amanhã.",
+    )
+    block = _render_email_block(item)
+    lines = block.split("\n")
+    assert lines == [
+        "bob@example.com",
+        "Reunião amanhã",
+        "[ACTION] Confirme presença na reunião de amanhã.",
+    ]
+
+
+# --- Chunking: account boundary ---
+
+
+def test_splits_at_account_boundary_when_total_exceeds_limit():
+    long_summary = "x" * 1800  # ~1.8 KB per email
+    items = [
+        _ce(account="a", subject=f"a{i}", summary=long_summary) for i in range(2)
+    ] + [
+        _ce(account="b", subject=f"b{i}", summary=long_summary) for i in range(2)
+    ]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    assert len(chunks) >= 2
+    _assert_chunk_budgets(chunks)
+    # Each account's content not split across chunks (each fits in one chunk).
+    a_chunks = [c for c in chunks if "=== account: a ===" in c]
+    b_chunks = [c for c in chunks if "=== account: b ===" in c]
+    assert len(a_chunks) == 1
+    assert len(b_chunks) == 1
+
+
+# --- Chunking: category boundary within one account ---
+
+
+def test_splits_at_category_boundary_within_one_account():
+    long_summary = "x" * 1800
+    items = [
+        _ce(account="a", category="ACTION", subject=f"act{i}", summary=long_summary)
+        for i in range(2)
+    ] + [
+        _ce(account="a", category="FYI", subject=f"fyi{i}", summary=long_summary)
+        for i in range(2)
+    ]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    assert len(chunks) >= 2
+    _assert_chunk_budgets(chunks)
+    # Continuation chunk repeats the account sub-header.
+    for c in chunks:
+        if "[ACTION]" in c or "[FYI]" in c:
+            assert "=== account: a ===" in c
+
+
+# --- Chunking: email boundary within one category ---
+
+
+def test_splits_at_email_boundary_within_one_category():
+    long_summary = "x" * 1500
+    items = [
+        _ce(account="a", category="ACTION", subject=f"s{i}", summary=long_summary)
+        for i in range(5)
+    ]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    assert len(chunks) >= 2
+    _assert_chunk_budgets(chunks)
+    # Every chunk carrying emails should carry both sub-headers.
+    body_chunks = [c for c in chunks if "@example.com" in c]
+    for c in body_chunks:
+        assert "=== account: a ===" in c
+        assert "[ACTION]" in c
+
+
+# --- Chunking: pathologically long single email ---
+
+
+def test_pathologically_long_single_email_is_truncated():
+    huge = "y" * 10000
+    items = [_ce(subject="ok", summary=huge)]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    _assert_chunk_budgets(chunks)
+    assert any("[truncado]" in c for c in chunks)
+    # Sender survives.
+    assert any("alice@example.com" in c for c in chunks)
+
+
+def test_truncate_email_block_respects_budget():
+    item = _ce(summary="z" * 5000, subject="s" * 500)
+    out = _truncate_email_block(item, budget=200)
+    assert len(out) <= 200
+    assert "[truncado]" in out
+
+
+# --- General invariant ---
+
+
+def test_no_chunk_ever_exceeds_limit_on_mixed_workload():
+    items = []
+    for acc in ("personal", "work", "side"):
+        for cat in CATEGORY_ORDER:
+            for i in range(4):
+                items.append(
+                    _ce(
+                        account=acc,
+                        category=cat,
+                        subject=f"{acc}-{cat}-{i}",
+                        summary=("descrição " * 30).strip(),
+                    )
+                )
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    _assert_chunk_budgets(chunks)
+    # Header lives on chunk 1 only.
+    assert chunks[0].startswith("EmailTriage — 28/05/2026 — ")
+    for c in chunks[1:]:
+        assert not c.startswith("EmailTriage — ")
+    # Footer lives on the last chunk only.
+    assert chunks[-1].rstrip().endswith("ACTION: 12 | FYI: 12 | NOISE: 12")
+    for c in chunks[:-1]:
+        assert "ACTION:" not in c.splitlines()[-1] or "ACTION:" in c.splitlines()[0]
+
+
+# --- Single-chunk happy path ---
+
+
+def test_short_digest_fits_in_one_chunk():
+    items = [_ce(subject="s1"), _ce(subject="s2", category="FYI")]
+    chunks = build_digest(items, today=date(2026, 5, 28))
+    assert len(chunks) == 1
+    text = chunks[0]
+    assert text.startswith("EmailTriage — 28/05/2026 — 2 e-mails")
+    assert text.rstrip().endswith("ACTION: 1 | FYI: 1 | NOISE: 0")
+    assert "=== account: personal ===" in text
+    assert "[ACTION]" in text and "[FYI]" in text

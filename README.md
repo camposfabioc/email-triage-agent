@@ -1,6 +1,6 @@
 # EmailTriage
 
-Personal email triage agent. Runs once a day at 07:00, classifies unread Gmail from the last 24h as ACTION / FYI / NOISE using a local LLM, and pushes a single grouped digest to Telegram.
+Personal email triage agent. Runs once a day at 07:00 on an always-on Raspberry Pi 5, classifies unread Gmail from the last 24h as ACTION / FYI / NOISE using a local LLM (Ollama), and pushes a single grouped digest to Telegram.
 
 See [specs/mission.md](specs/mission.md), [specs/tech-stack.md](specs/tech-stack.md), and [specs/roadmap.md](specs/roadmap.md).
 
@@ -31,7 +31,7 @@ curl -fsSL https://ollama.com/install.sh | sh
 ```
 Pull the model and smoke-test:
 ```bash
-ollama pull qwen3.5:9b
+ollama pull qwen2.5:3b
 bash scripts/ollama_smoketest.sh
 ```
 Expect a JSON response containing `"done":true`.
@@ -112,5 +112,176 @@ You should see one `=== account: <name> ===` section per account, each beginning
 1. Append the new name to `GMAIL_ACCOUNTS` in `.env`
 2. `python scripts/gmail_auth.py --account <new-name>`
 
+## Phase 2 — Classification (local LLM)
+
+Classifies each fetched email as `ACTION` / `FYI` / `NOISE` with a one-sentence Brazilian-Portuguese summary, via a local Ollama server.
+
+### 1. Prerequisite — Ollama running
+Make sure Ollama is installed (see Phase 0 step 4) and the model is pulled:
+```bash
+ollama pull qwen2.5:3b
+```
+
+The model is configurable via `OLLAMA_MODEL` in `.env` (default `qwen2.5:3b`, sized for the production Raspberry Pi 5 / 8 GB target). On a more capable dev box you can try `qwen2.5:7b` without code changes.
+
+### 2. Smoke-test the classifier
+```bash
+python scripts/classifier_smoketest.py
+```
+Three synthetic emails (one flight change, one purchase confirmation, one newsletter) are classified and printed. Exit 0 means every call returned a `Classification`; category accuracy is spot-checked but not asserted at this stage.
+
+### 3. Library usage
+```python
+from emailtriage.classifier import classify
+from emailtriage.gmail_client import fetch_unread_last_24h, load_accounts
+
+for account in load_accounts():
+    for email in fetch_unread_last_24h(account):
+        result = classify(email)
+        print(result.category, "-", result.summary)
+```
+
+Phase 2 stops at the library level. The orchestrator that wires `fetch → classify → format → send` lands in Phase 5.
+
+## Phase 2.5 — Dryrun integration
+
+End-to-end manual check that combines Phase 1 (Gmail fetch) and Phase 2 (classify) without formatting or Telegram delivery.
+
+### Pre-reqs
+- Phase 1 tokens minted for every account in `GMAIL_ACCOUNTS`
+- Ollama running and the configured `OLLAMA_MODEL` pulled (default `qwen2.5:3b`)
+
+### Run
+```bash
+python scripts/triage_dryrun.py
+```
+
+For each configured account you'll see:
+```
+=== account: <name> ===
+Fetched N emails
+--- <iso timestamp> | account=<name> | from=<...>
+Subject : ...
+Category: ACTION | FYI | NOISE
+Summary : <1 sentence in pt-BR>
+...
+<name>: N emails classified
+```
+
+The script ends with `Done. <ok>/<total> accounts succeeded.`
+
+### Exit codes
+- `0` — every account fetched and classified without raising
+- `1` — at least one account failed (auth, fetch, or unexpected error). Other accounts still ran.
+- `2` — configuration error (missing required env vars)
+
+> Note: a stopped/unreachable Ollama is **not** a hard failure here — Phase 2's `classify()` falls back to `NOISE / [não classificado] <subject>` per email, so the script still exits 0 but every summary will carry the `[não classificado]` flag. That's an easy visual signal that the model wasn't reachable.
+
+This is a debug utility. The production daily pipeline lands in Phase 5.
+
+## Phase 3 — Digest formatting
+
+Pure function that turns classified emails into the plain-text digest Phase 4 will deliver over Telegram. No I/O, no env, no network.
+
+### Signature
+
+```python
+from emailtriage.formatter import build_digest, ClassifiedEmail
+
+chunks: list[str] = build_digest(items, today=None)  # today defaults to date.today()
+```
+
+`items` is a `list[ClassifiedEmail]`, where each `ClassifiedEmail` bundles the originating `account`, the Phase 1 `Email`, and the Phase 2 `Classification`.
+
+### Output shape
+
+- First chunk starts with `EmailTriage — DD/MM/YYYY — N e-mails`.
+- Grouping is primary by **account** (input order preserved), secondary by **category** in fixed order `ACTION → FYI → NOISE`. Empty categories and empty accounts are omitted.
+- Each email renders as three lines: sender / subject (or `(sem assunto)`) / `[CATEGORY] summary`.
+- Last chunk ends with `ACTION: x | FYI: y | NOISE: z`.
+- Return value is always a non-empty `list[str]`; each element ≤ 4096 chars (Telegram's per-message hard limit). Splits happen only at account, category, or email boundaries. Pathologically long single emails get truncated with `[truncado]` markers; the sender line is preserved when possible.
+
+Example (single chunk, trimmed):
+
+```
+EmailTriage — 28/05/2026 — 4 e-mails
+
+=== account: personal ===
+[ACTION]
+joao@exemplo.com
+Jantar sexta
+[ACTION] Confirme presença no jantar de sexta.
+
+[FYI]
+loja@x.com
+Pedido #1234 enviado
+[FYI] Seu pedido foi despachado e chega em 3 dias.
+
+=== account: work ===
+[ACTION]
+chefe@empresa.com
+Revisar proposta
+[ACTION] Revisar proposta enviada e responder até amanhã.
+
+[NOISE]
+newsletter@empresa.com
+Boletim semanal
+[NOISE] Boletim semanal da empresa; sem ação necessária.
+
+ACTION: 2 | FYI: 1 | NOISE: 1
+```
+
+### Tests
+
+```bash
+python -m pytest tests/test_formatter.py -v
+```
+
+## Phase 4 — Telegram delivery
+
+Plain-text delivery to the single configured chat via Telegram's Bot API. No `parse_mode`, link previews disabled.
+
+### Pre-reqs
+
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` set in `.env` (see Phase 0 §6).
+
+### Library usage
+
+```python
+from emailtriage.telegram_client import send, send_digest, TelegramSendError
+
+# One message — used by Phase 5 for the failure-alert path
+send("EmailTriage failed: <reason>")
+
+# Full digest (chunks come from formatter.build_digest)
+send_digest(chunks)
+```
+
+Both raise `TelegramSendError` on final failure. `send_digest` stops at the first failing chunk; later chunks are not attempted.
+
+### Failure model
+
+- Retried (max 3 attempts, exponential 1s/2s/4s): network errors, HTTP 5xx, HTTP 429 (honors `Retry-After` / `parameters.retry_after`, capped at 60 s).
+- Fails fast (no retry): HTTP 4xx other than 429 — typically a bad bot token, wrong chat_id, or oversized message.
+- The bot token never appears in raised errors or log records.
+
+### Smoke-test
+
+```bash
+python scripts/telegram_smoketest.py
+```
+
+Sends one timestamped message to the configured chat. Exit codes:
+
+- `0` — message delivered (`OK` printed).
+- `1` — send failed after retries (or fast-failed on 4xx).
+- `2` — config error (missing `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID`).
+
+### Tests
+
+```bash
+python -m pytest tests/test_telegram_client.py -v
+```
+
 ## Status
-Phase 1 (Gmail read-only fetch). See [specs/roadmap.md](specs/roadmap.md) for upcoming phases.
+Phase 4 (Telegram delivery). See [specs/roadmap.md](specs/roadmap.md) for upcoming phases.

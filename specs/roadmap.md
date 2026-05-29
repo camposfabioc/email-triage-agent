@@ -5,7 +5,7 @@ Phases are ordered so each one produces something runnable end-to-end before the
 ## Phase 0 — Bootstrap
 - Initialize git repo, `.gitignore`, `requirements.txt`, `.env.example`
 - Scaffold package layout per `tech-stack.md`
-- Install Ollama, pull `qwen3.5:9b`, verify with a curl call
+- Install Ollama (on the RPi for production, optionally on the dev PC), pull `qwen2.5:3b`, verify with a curl call
 - Register a Telegram bot, capture `chat_id`, smoke-test sending a message
 
 ## Phase 1 — Gmail fetch (read-only)
@@ -20,30 +20,38 @@ Phases are ordered so each one produces something runnable end-to-end before the
 - Enforce JSON output; retry once on parse failure; fall back to `NOISE` with a flagged summary if both fail
 - Unit tests with fixed email fixtures (no live Ollama call — mock the HTTP layer)
 
+## Phase 2.5 — Fetch + classify integration (dryrun)
+- `scripts/triage_dryrun.py`: load accounts, fetch unread for each, classify each email, print a per-email block (account, from, subject, category, summary)
+- Read-only end-to-end test of Phase 1 + Phase 2 against the real Gmail mailboxes and live Ollama — no formatting, no Telegram
+- Surfaces per-account auth or Ollama errors loudly; exits non-zero if any account fails
+
 ## Phase 3 — Digest formatting
-- Implement `formatter.build_digest(classified_emails) -> str`
-- Group by category in fixed order (ACTION → FYI → NOISE)
-- Each line: `[CATEGORY] - [SUMMARY]`
-- Header: date + total count; footer: per-category counts
-- Handle the 4096-char Telegram message limit by splitting at category boundaries
+- Implement `formatter.build_digest(items: list[ClassifiedEmail]) -> list[str]` (pure function, no I/O)
+- Group primarily by **account** (input order), then by category in fixed order (ACTION → FYI → NOISE); omit empty categories and empty accounts
+- Three-line block per email: sender / subject (or `(sem assunto)`) / `[CATEGORY] summary`
+- Header on the first chunk (`EmailTriage — DD/MM/YYYY — N e-mails`); footer on the last chunk (`ACTION: x | FYI: y | NOISE: z`)
+- Honor Telegram's 4096-char limit by returning a list of chunks; split at account → category → email boundaries (never mid-email); pathologically long single emails get truncated with `[truncado]` markers
 
 ## Phase 4 — Telegram delivery
-- Implement `telegram_client.send(text)` using bot token + chat id from env
-- On HTTP failure: retry with backoff (max 3); on final failure: write to log and exit non-zero
+- Implement `telegram_client.send(text)` and `telegram_client.send_digest(chunks)` using bot token + chat id from env (plain text, no link previews)
+- Surgical retry policy (max 3 attempts, exponential 1s/2s/4s): retry on network errors, HTTP 5xx, and HTTP 429 (honor `Retry-After`, capped at 60s). Non-429 4xx fails fast (bad token / wrong chat_id).
+- On final failure: raise `TelegramSendError(RuntimeError)`. Phase 5's orchestrator logs and exits non-zero. Bot token never appears in errors/logs.
 
 ## Phase 5 — End-to-end orchestration
 - Wire `main.py`: fetch → classify (loop) → format → send
 - Structured logging (stage, count, duration)
 - Error path: any uncaught exception sends a short "EmailTriage failed: <reason>" Telegram message, then exits non-zero
 
-## Phase 6 — Scheduling
+## Phase 6 — Scheduling & RPi deployment
+- Deploy the repo to the Raspberry Pi 5 (8 GB, NVMe boot); install Python 3.11+, Ollama (systemd service), pull `qwen2.5:3b`
 - `scripts/run_cron.sh` wrapper: loads `.env`, activates venv, runs `python -m emailtriage.main`, redirects to log
-- Cron entry: `0 7 * * * /path/to/scripts/run_cron.sh`
+- Cron entry on the Pi: `0 7 * * * /path/to/scripts/run_cron.sh`
 - Verify with a one-off `* * * * *` test entry, then revert to 07:00
+- README "Deployment" section documenting the Pi setup end-to-end
 
 ## Phase 7 — Hardening (post-MVP)
 - Token refresh edge cases (re-auth flow when refresh token revoked)
-- Model swap: try alternative Ollama models, compare classification accuracy on a hand-labeled set of 50 emails
+- Model swap: try alternative Ollama models that fit the RPi 5 / 8 GB budget (e.g. `qwen2.5:7b` q4, `llama3.2:3b`, `phi3.5:mini`), compare classification accuracy on a hand-labeled set of 50 emails
 - Optional: persist run history (SQLite) for later review and accuracy tuning
 - Optional: include sender domain heuristics as a pre-filter to reduce LLM calls on obvious NOISE
 

@@ -3,6 +3,8 @@
 ## What
 EmailTriage is a personal, locally-run agent that classifies the previous day's unread Gmail messages and delivers a single grouped digest to the owner via Telegram every morning at 07:00.
 
+The production deployment target is a Raspberry Pi 5 (8 GB) running 24/7, with the local LLM (Ollama) co-resident on the device. Development happens on a separate PC; only the daily run lives on the Pi.
+
 Each email is labeled in one of three buckets:
 - **ACTION** — needs a response, decision, or task (invitations addressed to me, flight updates, medical appointments, bills, etc.)
 - **FYI** — informational but relevant (purchase confirmations, shared documents, etc.)
@@ -14,7 +16,7 @@ Output format per email: `[CATEGORY] - [SUMMARY]` where SUMMARY is a one-sentenc
 Inbox volume buries the few messages that actually need attention. Manually scanning every morning is slow and error-prone. EmailTriage compresses that work into one Telegram digest so the owner can decide what to act on in seconds — without giving any third party access to email content (classification runs on a local LLM).
 
 ## Principles
-- **Local-first**: email content never leaves the machine except as already-summarized text in the Telegram digest.
+- **Local-first**: email content never leaves the deployment device (Raspberry Pi) except as already-summarized text in the Telegram digest. Classification runs on an on-device LLM.
 - **Read-only on Gmail**: no labels, no archive, no mark-as-read — the mailbox is the user's source of truth.
 - **One owner, one channel**: single user, single Telegram chat. No multi-tenant complexity.
 - **Boring tech**: plain Python and cron over agent frameworks until complexity demands otherwise.

@@ -1,25 +1,40 @@
-"""Send a fixed message via the configured Telegram bot to confirm delivery."""
+"""Send a single test message to the configured Telegram chat."""
+
 from __future__ import annotations
 
-import os
 import sys
+from datetime import datetime
+from pathlib import Path
 
-import httpx
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
 from dotenv import load_dotenv
+
+from emailtriage.telegram_client import TelegramSendError, send
 
 
 def main() -> int:
     load_dotenv()
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-    if not token or not chat_id:
-        print("TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set in .env", file=sys.stderr)
-        return 2
 
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    resp = httpx.post(url, json={"chat_id": chat_id, "text": "EmailTriage bootstrap OK"}, timeout=10)
-    print(resp.status_code, resp.text)
-    return 0 if resp.is_success else 1
+    stamp = datetime.now().isoformat(timespec="seconds")
+    text = f"EmailTriage smoke test — {stamp}"
+
+    try:
+        send(text)
+    except ValueError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        print(
+            "Hint: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env "
+            "(see README Phase 0 §6).",
+            file=sys.stderr,
+        )
+        return 2
+    except TelegramSendError as exc:
+        print(f"Send failed: {exc}", file=sys.stderr)
+        return 1
+
+    print("OK")
+    return 0
 
 
 if __name__ == "__main__":
