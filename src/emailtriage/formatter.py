@@ -81,8 +81,8 @@ def _group(
 def _render_email_block(item: ClassifiedEmail) -> str:
     subject = item.email.subject if item.email.subject else "(sem assunto)"
     return (
-        f"{item.email.from_}\n"
-        f"{subject}\n"
+        f"Sender: {item.email.from_}\n"
+        f"Subject: {subject}\n"
         f"[{item.classification.category}] {item.classification.summary}"
     )
 
@@ -98,7 +98,7 @@ def _truncate_email_block(item: ClassifiedEmail, budget: int) -> str:
     summary = item.classification.summary
 
     def render() -> str:
-        return f"{sender}\n{subject}\n[{cat}] {summary}"
+        return f"Sender: {sender}\nSubject: {subject}\n[{cat}] {summary}"
 
     while len(render()) > budget:
         if len(summary) > 40 and len(summary) >= len(subject):
@@ -121,52 +121,47 @@ def _pack(
     """Greedy packing into ≤ TELEGRAM_MAX_CHARS chunks.
 
     Header lives on the first chunk; footer is appended to the last chunk
-    (a new chunk is created if it would not fit).
-    Continuation chunks repeat the `=== account: <name> ===` and `[CATEGORY]`
-    sub-headers so each chunk stands alone.
+    (a new chunk is created if it would not fit). Continuation chunks repeat
+    the `=== account: <name> ===` sub-header so each chunk stands alone.
+    The category tag travels with each email block (`[CATEGORY] summary`),
+    so no separate category sub-header is rendered.
     """
-    flat: list[tuple[str, str, ClassifiedEmail]] = []
+    flat: list[tuple[str, ClassifiedEmail]] = []
     for account, cats in grouped.items():
-        for category, its in cats.items():
+        for _category, its in cats.items():
             for it in its:
-                flat.append((account, category, it))
+                flat.append((account, it))
 
     chunks: list[str] = []
     current = header
     cur_account: str | None = None
-    cur_category: str | None = None
 
-    for account, category, item in flat:
+    for account, item in flat:
         body = _render_email_block(item)
 
         if not current:
-            addition = f"=== account: {account} ===\n[{category}]\n{body}"
+            addition = f"=== account: {account} ===\n{body}"
         elif account != cur_account:
-            addition = f"\n\n=== account: {account} ===\n[{category}]\n{body}"
-        elif category != cur_category:
-            addition = f"\n\n[{category}]\n{body}"
+            addition = f"\n\n=== account: {account} ===\n{body}"
         else:
             addition = f"\n\n{body}"
 
         if len(current) + len(addition) <= TELEGRAM_MAX_CHARS:
             current += addition
             cur_account = account
-            cur_category = category
             continue
 
         # Doesn't fit — flush current chunk and place this atom into a fresh one.
         chunks.append(current)
         current = ""
         cur_account = None
-        cur_category = None
 
-        fixed = f"=== account: {account} ===\n[{category}]\n"
+        fixed = f"=== account: {account} ===\n"
         if len(fixed) + len(body) <= TELEGRAM_MAX_CHARS:
             current = fixed + body
         else:
             current = fixed + _truncate_email_block(item, TELEGRAM_MAX_CHARS - len(fixed))
         cur_account = account
-        cur_category = category
 
     if current:
         chunks.append(current)

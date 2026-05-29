@@ -197,7 +197,7 @@ chunks: list[str] = build_digest(items, today=None)  # today defaults to date.to
 
 - First chunk starts with `EmailTriage — DD/MM/YYYY — N e-mails`.
 - Grouping is primary by **account** (input order preserved), secondary by **category** in fixed order `ACTION → FYI → NOISE`. Empty categories and empty accounts are omitted.
-- Each email renders as three lines: sender / subject (or `(sem assunto)`) / `[CATEGORY] summary`.
+- Each email renders as three lines: `Sender: <from>` / `Subject: <subject or (sem assunto)>` / `[CATEGORY] summary`.
 - Last chunk ends with `ACTION: x | FYI: y | NOISE: z`.
 - Return value is always a non-empty `list[str]`; each element ≤ 4096 chars (Telegram's per-message hard limit). Splits happen only at account, category, or email boundaries. Pathologically long single emails get truncated with `[truncado]` markers; the sender line is preserved when possible.
 
@@ -207,25 +207,21 @@ Example (single chunk, trimmed):
 EmailTriage — 28/05/2026 — 4 e-mails
 
 === account: personal ===
-[ACTION]
-joao@exemplo.com
-Jantar sexta
+Sender: joao@exemplo.com
+Subject: Jantar sexta
 [ACTION] Confirme presença no jantar de sexta.
 
-[FYI]
-loja@x.com
-Pedido #1234 enviado
+Sender: loja@x.com
+Subject: Pedido #1234 enviado
 [FYI] Seu pedido foi despachado e chega em 3 dias.
 
 === account: work ===
-[ACTION]
-chefe@empresa.com
-Revisar proposta
+Sender: chefe@empresa.com
+Subject: Revisar proposta
 [ACTION] Revisar proposta enviada e responder até amanhã.
 
-[NOISE]
-newsletter@empresa.com
-Boletim semanal
+Sender: newsletter@empresa.com
+Subject: Boletim semanal
 [NOISE] Boletim semanal da empresa; sem ação necessária.
 
 ACTION: 2 | FYI: 1 | NOISE: 1

@@ -159,8 +159,8 @@ def test_email_block_is_three_lines():
     block = _render_email_block(item)
     lines = block.split("\n")
     assert lines == [
-        "bob@example.com",
-        "Reunião amanhã",
+        "Sender: bob@example.com",
+        "Subject: Reunião amanhã",
         "[ACTION] Confirme presença na reunião de amanhã.",
     ]
 
