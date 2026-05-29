@@ -38,9 +38,12 @@ Phases are ordered so each one produces something runnable end-to-end before the
 - On final failure: raise `TelegramSendError(RuntimeError)`. Phase 5's orchestrator logs and exits non-zero. Bot token never appears in errors/logs.
 
 ## Phase 5 — End-to-end orchestration
-- Wire `main.py`: fetch → classify (loop) → format → send
-- Structured logging (stage, count, duration)
-- Error path: any uncaught exception sends a short "EmailTriage failed: <reason>" Telegram message, then exits non-zero
+- Wire `main.py`: fetch → classify (loop) → format → send, callable via `python -m emailtriage.main`
+- Per-account failure is non-fatal: surviving accounts still produce a digest; failed accounts surface in a separate "EmailTriage — failed accounts: …" Telegram message after the digest
+- Empty-day heartbeat: even with zero classified emails, send `build_digest([])` so the chat gets a daily "0 e-mails" liveness signal
+- Structured logging: JSON-lines to stdout, one event per stage boundary (`run_started`, `account_fetch_ok`, `digest_sent`, …), all correlated by a per-run `run_id` (UUID4)
+- Top-level failure alert: any uncaught exception (or `TelegramSendError` from the digest send) triggers a short `EmailTriage failed: <stage> — <ExceptionType>: <msg>` message. If the alert itself fails, the failure is logged and `main` still exits non-zero — never crash twice
+- Exit codes: `0` success, `1` partial or send failure, `2` config error (no Telegram contact)
 
 ## Phase 6 — Scheduling & RPi deployment
 - Deploy the repo to the Raspberry Pi 5 (8 GB, NVMe boot); install Python 3.11+, Ollama (systemd service), pull `qwen2.5:3b`

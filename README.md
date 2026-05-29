@@ -283,5 +283,53 @@ Sends one timestamped message to the configured chat. Exit codes:
 python -m pytest tests/test_telegram_client.py -v
 ```
 
+## Phase 5 — End-to-end orchestration
+
+Single command that runs the daily pipeline end-to-end: load accounts → fetch unread → classify → format → send.
+
+### Run
+
+```bash
+python -m emailtriage.main
+```
+
+This is the entrypoint cron will invoke (Phase 6). Running it manually doubles as the smoke test — a real digest lands in the configured Telegram chat.
+
+### Pre-reqs
+
+Every prior phase's env vars must be present in `.env`:
+- `GMAIL_CREDENTIALS_PATH`, `GMAIL_ACCOUNTS`, `GMAIL_TOKEN_DIR` (Phase 1) — tokens minted for each account
+- `OLLAMA_BASE_URL`, `OLLAMA_MODEL` (Phase 2) — Ollama running and the model pulled
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (Phase 0 / Phase 4)
+
+### Exit codes
+
+- `0` — digest sent, every account succeeded.
+- `1` — partial or send failure. Either one or more accounts failed (a digest covering the survivors was still delivered, followed by a second message listing the failed accounts), **or** the digest send itself failed after retries (a short alert message was sent in its place).
+- `2` — config error (`load_accounts` raised `ValueError`). No Telegram message is sent in this case, since the missing config may include the Telegram credentials themselves.
+
+### Failure model
+
+- **Per-account isolation**: a fetch or classify error on one account never blocks the others. Failed accounts are recorded and surfaced via a separate `EmailTriage — failed accounts: …` Telegram message after the digest.
+- **Top-level alert**: any uncaught exception (or `TelegramSendError` from the digest send) triggers a short `EmailTriage failed: <stage> — <ExceptionType>: <msg>` message.
+- **Never crash twice**: if sending the alert itself fails, that failure is logged but does not raise — `main` still returns the appropriate exit code.
+- **Empty-day heartbeat**: on quiet days (zero classified emails across all accounts) the digest still goes out as a one-chunk `EmailTriage — DD/MM/YYYY — 0 e-mails` message. Silence in the chat at 07:00 means something is wrong with the run itself.
+
+### Logging
+
+JSON-lines on stdout, one event per stage boundary, all sharing one `run_id` per invocation:
+
+```bash
+python -m emailtriage.main | jq -r '"\(.event)\t\(.run_id // "-")"'
+```
+
+Stage events include `run_started`, `accounts_loaded`, `account_fetch_ok` / `account_fetch_failed`, `account_classify_ok` / `account_classify_failed`, `digest_built`, `digest_sent` / `digest_send_failed`, `partial_failure_alert_sent` / `alert_sent` / `alert_failed`, and a terminal `run_finished` with `exit_code`, `total_duration_ms`, `classified_total`, `failed_account_count`. Bot tokens are never logged (Phase 4 redaction is inherited).
+
+### Tests
+
+```bash
+python -m pytest tests/test_main.py -v
+```
+
 ## Status
-Phase 4 (Telegram delivery). See [specs/roadmap.md](specs/roadmap.md) for upcoming phases.
+Phase 5 (end-to-end orchestration). See [specs/roadmap.md](specs/roadmap.md) for upcoming phases.
