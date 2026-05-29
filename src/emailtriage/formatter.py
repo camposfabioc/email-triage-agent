@@ -8,6 +8,7 @@ within a category.
 
 from __future__ import annotations
 
+import html
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date
@@ -34,18 +35,15 @@ def build_digest(
 ) -> list[str]:
     """Render the daily digest as ≥1 Telegram-sized text chunks."""
     day = today or date.today()
-    header = _render_header(day, len(items))
-    footer = _render_footer(_count_by_category(items))
+    header = _render_header(day, len(items), _count_by_category(items))
     grouped = _group(items)
-    return _pack(header, footer, grouped)
+    return _pack(header, grouped)
 
 
-def _render_header(today: date, total: int) -> str:
-    return f"EmailTriage — {today.strftime('%d/%m/%Y')} — {total} e-mails"
-
-
-def _render_footer(counts: dict[str, int]) -> str:
-    return " | ".join(f"{c}: {counts.get(c, 0)}" for c in CATEGORY_ORDER)
+def _render_header(today: date, total: int, counts: dict[str, int]) -> str:
+    title = f"EmailTriage — {today.strftime('%d/%m/%Y')} — {total} e-mails"
+    counts_line = " | ".join(f"{c}: {counts.get(c, 0)}" for c in CATEGORY_ORDER)
+    return f"{title}\n\n{counts_line}"
 
 
 def _count_by_category(items: list[ClassifiedEmail]) -> dict[str, int]:
@@ -81,9 +79,9 @@ def _group(
 def _render_email_block(item: ClassifiedEmail) -> str:
     subject = item.email.subject if item.email.subject else "(sem assunto)"
     return (
-        f"Sender: {item.email.from_}\n"
-        f"Subject: {subject}\n"
-        f"[{item.classification.category}] {item.classification.summary}"
+        f"Sender: {html.escape(item.email.from_)}\n"
+        f"Subject: {html.escape(subject)}\n"
+        f"[{item.classification.category}] {html.escape(item.classification.summary)}"
     )
 
 
@@ -98,7 +96,11 @@ def _truncate_email_block(item: ClassifiedEmail, budget: int) -> str:
     summary = item.classification.summary
 
     def render() -> str:
-        return f"Sender: {sender}\nSubject: {subject}\n[{cat}] {summary}"
+        return (
+            f"Sender: {html.escape(sender)}\n"
+            f"Subject: {html.escape(subject)}\n"
+            f"[{cat}] {html.escape(summary)}"
+        )
 
     while len(render()) > budget:
         if len(summary) > 40 and len(summary) >= len(subject):
@@ -113,18 +115,21 @@ def _truncate_email_block(item: ClassifiedEmail, budget: int) -> str:
     return render()
 
 
+def _account_header(account: str) -> str:
+    return f"<b>=== account: {html.escape(account)} ===</b>"
+
+
 def _pack(
     header: str,
-    footer: str,
     grouped: "OrderedDict[str, OrderedDict[str, list[ClassifiedEmail]]]",
 ) -> list[str]:
     """Greedy packing into ≤ TELEGRAM_MAX_CHARS chunks.
 
-    Header lives on the first chunk; footer is appended to the last chunk
-    (a new chunk is created if it would not fit). Continuation chunks repeat
-    the `=== account: <name> ===` sub-header so each chunk stands alone.
-    The category tag travels with each email block (`[CATEGORY] summary`),
-    so no separate category sub-header is rendered.
+    Header (title + per-category counts) lives on the first chunk only.
+    Continuation chunks repeat the bold `=== account: <name> ===` sub-header
+    so each chunk stands alone. The category tag travels with each email
+    block (`[CATEGORY] summary`), so no separate category sub-header is
+    rendered.
     """
     flat: list[tuple[str, ClassifiedEmail]] = []
     for account, cats in grouped.items():
@@ -138,11 +143,12 @@ def _pack(
 
     for account, item in flat:
         body = _render_email_block(item)
+        acct_hdr = _account_header(account)
 
         if not current:
-            addition = f"=== account: {account} ===\n{body}"
+            addition = f"{acct_hdr}\n\n{body}"
         elif account != cur_account:
-            addition = f"\n\n=== account: {account} ===\n{body}"
+            addition = f"\n\n{acct_hdr}\n\n{body}"
         else:
             addition = f"\n\n{body}"
 
@@ -156,7 +162,7 @@ def _pack(
         current = ""
         cur_account = None
 
-        fixed = f"=== account: {account} ===\n"
+        fixed = f"{acct_hdr}\n\n"
         if len(fixed) + len(body) <= TELEGRAM_MAX_CHARS:
             current = fixed + body
         else:
@@ -167,13 +173,6 @@ def _pack(
         chunks.append(current)
 
     if not chunks:
-        # No items: header-only chunk; attach footer below.
         chunks.append(header)
-
-    sep = "\n\n"
-    if len(chunks[-1]) + len(sep) + len(footer) <= TELEGRAM_MAX_CHARS:
-        chunks[-1] += sep + footer
-    else:
-        chunks.append(footer)
 
     return chunks

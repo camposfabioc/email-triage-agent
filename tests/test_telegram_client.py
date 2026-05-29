@@ -91,6 +91,7 @@ def test_send_success_first_attempt(http):
     assert call["json"] == {
         "chat_id": "42",
         "text": "hello",
+        "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
 

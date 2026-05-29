@@ -49,7 +49,7 @@ def _assert_chunk_budgets(chunks: list[str]) -> None:
 # --- Header / footer / empty input ---
 
 
-def test_empty_input_returns_single_header_plus_footer_chunk():
+def test_empty_input_returns_header_only_chunk():
     chunks = build_digest([], today=date(2026, 5, 28))
     assert len(chunks) == 1
     assert chunks[0] == (
@@ -72,14 +72,17 @@ def test_header_total_matches_item_count():
     assert chunks[0].splitlines()[0] == "EmailTriage — 28/05/2026 — 7 e-mails"
 
 
-def test_footer_counts_per_category_including_zeros():
+def test_header_counts_per_category_including_zeros():
     items = [
         _ce(category="ACTION"),
         _ce(category="ACTION"),
         _ce(category="NOISE"),
     ]
     chunks = build_digest(items, today=date(2026, 5, 28))
-    assert chunks[-1].endswith("ACTION: 2 | FYI: 0 | NOISE: 1")
+    # Counts now live in chunk 0 on the line after the title.
+    assert "ACTION: 2 | FYI: 0 | NOISE: 1" in chunks[0]
+    second_line = chunks[0].splitlines()[2]  # title, blank, counts
+    assert second_line == "ACTION: 2 | FYI: 0 | NOISE: 1"
 
 
 # --- Grouping / ordering ---
@@ -99,7 +102,7 @@ def test_accounts_preserve_input_order():
     ]
     chunks = build_digest(items, today=date(2026, 5, 28))
     text = chunks[0]
-    assert text.index("=== account: work ===") < text.index("=== account: personal ===")
+    assert text.index("account: work") < text.index("account: personal")
 
 
 def test_categories_render_in_fixed_order_within_account():
@@ -142,8 +145,8 @@ def test_accounts_with_zero_items_are_omitted():
     # accounts only appear if at least one item references them.
     items = [_ce(account="personal")]
     text = build_digest(items, today=date(2026, 5, 28))[0]
-    assert "=== account: personal ===" in text
-    assert "=== account: work ===" not in text
+    assert "account: personal" in text
+    assert "account: work" not in text
 
 
 # --- Per-email block shape ---
@@ -179,8 +182,8 @@ def test_splits_at_account_boundary_when_total_exceeds_limit():
     assert len(chunks) >= 2
     _assert_chunk_budgets(chunks)
     # Each account's content not split across chunks (each fits in one chunk).
-    a_chunks = [c for c in chunks if "=== account: a ===" in c]
-    b_chunks = [c for c in chunks if "=== account: b ===" in c]
+    a_chunks = [c for c in chunks if "account: a" in c]
+    b_chunks = [c for c in chunks if "account: b" in c]
     assert len(a_chunks) == 1
     assert len(b_chunks) == 1
 
@@ -203,7 +206,7 @@ def test_splits_at_category_boundary_within_one_account():
     # Continuation chunk repeats the account sub-header.
     for c in chunks:
         if "[ACTION]" in c or "[FYI]" in c:
-            assert "=== account: a ===" in c
+            assert "account: a" in c
 
 
 # --- Chunking: email boundary within one category ---
@@ -221,7 +224,7 @@ def test_splits_at_email_boundary_within_one_category():
     # Every chunk carrying emails should carry both sub-headers.
     body_chunks = [c for c in chunks if "@example.com" in c]
     for c in body_chunks:
-        assert "=== account: a ===" in c
+        assert "account: a" in c
         assert "[ACTION]" in c
 
 
@@ -263,14 +266,13 @@ def test_no_chunk_ever_exceeds_limit_on_mixed_workload():
                 )
     chunks = build_digest(items, today=date(2026, 5, 28))
     _assert_chunk_budgets(chunks)
-    # Header lives on chunk 1 only.
+    # Header (title + counts) lives on chunk 0 only.
     assert chunks[0].startswith("EmailTriage — 28/05/2026 — ")
+    assert "ACTION: 12 | FYI: 12 | NOISE: 12" in chunks[0]
     for c in chunks[1:]:
         assert not c.startswith("EmailTriage — ")
-    # Footer lives on the last chunk only.
-    assert chunks[-1].rstrip().endswith("ACTION: 12 | FYI: 12 | NOISE: 12")
-    for c in chunks[:-1]:
-        assert "ACTION:" not in c.splitlines()[-1] or "ACTION:" in c.splitlines()[0]
+        # The counts line only appears on chunk 0.
+        assert "ACTION: 12 | FYI: 12 | NOISE: 12" not in c
 
 
 # --- Single-chunk happy path ---
@@ -282,6 +284,10 @@ def test_short_digest_fits_in_one_chunk():
     assert len(chunks) == 1
     text = chunks[0]
     assert text.startswith("EmailTriage — 28/05/2026 — 2 e-mails")
-    assert text.rstrip().endswith("ACTION: 1 | FYI: 1 | NOISE: 0")
-    assert "=== account: personal ===" in text
+    # Counts now live in the header block, immediately after the title.
+    assert "ACTION: 1 | FYI: 1 | NOISE: 0" in text
+    lines = text.splitlines()
+    assert lines[0] == "EmailTriage — 28/05/2026 — 2 e-mails"
+    assert lines[2] == "ACTION: 1 | FYI: 1 | NOISE: 0"
+    assert "account: personal" in text
     assert "[ACTION]" in text and "[FYI]" in text

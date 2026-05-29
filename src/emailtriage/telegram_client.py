@@ -82,6 +82,7 @@ def send(text: str, *, config: TelegramConfig | None = None) -> None:
     payload = {
         "chat_id": cfg.chat_id,
         "text": text,
+        "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
 

@@ -20,8 +20,8 @@ logger = logging.getLogger("emailtriage.classifier")
 _SYSTEM_PROMPT = """Você é um classificador de e-mails pessoais. Para cada mensagem, atribua exatamente uma das três categorias e produza um resumo de UMA frase em português brasileiro.
 
 Categorias:
-- ACTION: exige resposta, decisão ou tarefa do destinatário. Exemplos: convite direcionado a mim, atualização de voo, consulta médica, conta a pagar, solicitação de aprovação.
-- FYI: informação relevante sem ação explícita. Exemplos: confirmação de compra, documento compartilhado comigo, recibo, atualização de pedido entregue.
+- ACTION: exige resposta, decisão ou tarefa do destinatário. Exemplos: convite direcionado a mim, atualização de voo, consulta médica, conta a pagar, solicitação de aprovação. NÃO inclui alertas automáticos de segurança (Google, Apple, bancos) que apenas notificam atividade da própria conta — esses são FYI mesmo quando pedem "verifique se foi você".
+- FYI: informação relevante sem ação explícita. Exemplos: confirmação de compra, documento compartilhado comigo, recibo, atualização de pedido entregue, security alert do google.
 - NOISE: irrelevante para mim. Exemplos: newsletter, e-mail de marketing, notificação automática genérica, promoção, alerta de rede social.
 
 Exemplos:
@@ -31,6 +31,7 @@ Exemplos:
 4) De: docs-noreply@google.com / Assunto: "Maria compartilhou um documento com você" -> {"category":"FYI","summary":"Maria compartilhou um documento no Google Drive."}
 5) De: newsletter@medium.com / Assunto: "This week in programming" -> {"category":"NOISE","summary":"Newsletter semanal do Medium sobre programação."}
 6) De: promo@varejo.com / Assunto: "50% OFF só hoje!" -> {"category":"NOISE","summary":"E-mail promocional com desconto por tempo limitado."}
+7) De: no-reply@accounts.google.com / Assunto: "Security alert" -> {"category":"FYI", "summary":"E-mail genérico de segurança do google, alerta se não foi vc"}
 
 Responda APENAS com um objeto JSON válido no formato:
 {"category": "ACTION" | "FYI" | "NOISE", "summary": "<uma frase em português brasileiro>"}
