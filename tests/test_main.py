@@ -101,6 +101,7 @@ def stub(monkeypatch):
     monkeypatch.setattr(main_module, "load_dotenv", fake_load_dotenv)
     monkeypatch.setattr(main_module, "load_accounts", fake_load_accounts)
     monkeypatch.setattr(main_module, "fetch_unread_last_24h", fake_fetch)
+    monkeypatch.setattr(main_module, "load_imap_accounts", lambda: [])
     monkeypatch.setattr(main_module, "classify", fake_classify)
     monkeypatch.setattr(main_module, "build_digest", fake_build_digest)
     monkeypatch.setattr(main_module, "send_digest", fake_send_digest)

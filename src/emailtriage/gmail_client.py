@@ -13,7 +13,10 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
 GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_MODIFY_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
+GMAIL_SCOPE = GMAIL_MODIFY_SCOPE
 GMAIL_QUERY = "is:unread newer_than:1d in:inbox category:primary"
+UNREAD_LABEL = "UNREAD"
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,10 @@ class Email:
     snippet: str
     body_text: str
     received_at: datetime
+    # Provider-specific identifiers — exactly one is set per Email.
+    # gmail_id: Gmail API message id (opaque string). uid: IMAP UID (string).
+    gmail_id: str | None = None
+    uid: str | None = None
 
 
 def load_accounts() -> list[Account]:
@@ -59,7 +66,7 @@ def _load_credentials(account: Account) -> Credentials:
             f"No token for account '{account.name}' at {account.token_path}. "
             f"Run: python scripts/gmail_auth.py --account {account.name}"
         )
-    creds = Credentials.from_authorized_user_file(str(account.token_path), [GMAIL_READONLY_SCOPE])
+    creds = Credentials.from_authorized_user_file(str(account.token_path), [GMAIL_SCOPE])
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
         account.token_path.write_text(creds.to_json())
@@ -100,6 +107,7 @@ def _to_email(payload: dict, account_name: str) -> Email:
         snippet=payload.get("snippet", ""),
         body_text=_first_plain_text(msg_payload),
         received_at=datetime.fromtimestamp(received_ms / 1000, tz=timezone.utc),
+        gmail_id=payload.get("id"),
     )
 
 
@@ -125,3 +133,19 @@ def fetch_unread_last_24h(account: Account) -> list[Email]:
         payload = messages_api.get(userId="me", id=mid, format="full").execute()
         emails.append(_to_email(payload, account.name))
     return emails
+
+
+def trash(account: Account, message_id: str) -> None:
+    """Move a Gmail message to Trash. Requires the gmail.modify scope."""
+    service = _build_service(account)
+    service.users().messages().trash(userId="me", id=message_id).execute()
+
+
+def mark_read(account: Account, message_id: str) -> None:
+    """Remove the UNREAD label from a Gmail message. Requires gmail.modify."""
+    service = _build_service(account)
+    service.users().messages().modify(
+        userId="me",
+        id=message_id,
+        body={"removeLabelIds": [UNREAD_LABEL]},
+    ).execute()

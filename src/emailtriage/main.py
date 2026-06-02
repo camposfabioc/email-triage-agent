@@ -19,8 +19,13 @@ from datetime import datetime, timezone
 from dotenv import load_dotenv
 
 from emailtriage.classifier import classify
-from emailtriage.formatter import ClassifiedEmail, build_digest
+from emailtriage.formatter import ClassifiedEmail, build_digest, ordered_items
 from emailtriage.gmail_client import fetch_unread_last_24h, load_accounts
+from emailtriage.imap_client import (
+    fetch_unread_last_24h as imap_fetch_unread_last_24h,
+    load_imap_accounts,
+)
+from emailtriage.state import write_digest_state
 from emailtriage.telegram_client import TelegramSendError, send, send_digest
 
 logger = logging.getLogger("emailtriage.main")
@@ -77,37 +82,52 @@ def main() -> int:
     _log("run_started", run_id=run_id, ts=datetime.now(timezone.utc).isoformat())
 
     try:
-        accounts = load_accounts()
-    except ValueError as exc:
+        gmail_accounts = load_accounts()
+        imap_accounts = load_imap_accounts()
+    except (ValueError, FileNotFoundError) as exc:
         _log("config_error", run_id=run_id, error=repr(exc))
         print(f"Configuration error: {exc}", file=sys.stderr)
         _log("run_finished", run_id=run_id, exit_code=2, total_duration_ms=_ms(t0))
         return 2
 
-    _log("accounts_loaded", run_id=run_id, count=len(accounts))
+    fetchers: list[tuple[str, str, object, object]] = [
+        ("gmail", a.name, a, fetch_unread_last_24h) for a in gmail_accounts
+    ] + [
+        ("imap", a.name, a, imap_fetch_unread_last_24h) for a in imap_accounts
+    ]
+
+    _log(
+        "accounts_loaded",
+        run_id=run_id,
+        count=len(fetchers),
+        gmail_count=len(gmail_accounts),
+        imap_count=len(imap_accounts),
+    )
 
     items: list[ClassifiedEmail] = []
     failed_accounts: list[tuple[str, str]] = []
 
     try:
-        for account in accounts:
+        for provider, account_name, account, fetch_fn in fetchers:
             t_fetch = time.perf_counter()
             try:
-                emails = fetch_unread_last_24h(account)
+                emails = fetch_fn(account)
             except Exception as exc:  # noqa: BLE001 — per-account isolation
                 _log(
                     "account_fetch_failed",
                     run_id=run_id,
-                    account=account.name,
+                    provider=provider,
+                    account=account_name,
                     duration_ms=_ms(t_fetch),
                     error=repr(exc),
                 )
-                failed_accounts.append((account.name, repr(exc)))
+                failed_accounts.append((account_name, repr(exc)))
                 continue
             _log(
                 "account_fetch_ok",
                 run_id=run_id,
-                account=account.name,
+                provider=provider,
+                account=account_name,
                 count=len(emails),
                 duration_ms=_ms(t_fetch),
             )
@@ -118,7 +138,7 @@ def main() -> int:
                 for email in emails:
                     account_items.append(
                         ClassifiedEmail(
-                            account=account.name,
+                            account=account_name,
                             email=email,
                             classification=classify(email),
                         )
@@ -127,18 +147,20 @@ def main() -> int:
                 _log(
                     "account_classify_failed",
                     run_id=run_id,
-                    account=account.name,
+                    provider=provider,
+                    account=account_name,
                     count=len(emails),
                     duration_ms=_ms(t_cls),
                     error=repr(exc),
                 )
-                failed_accounts.append((account.name, repr(exc)))
+                failed_accounts.append((account_name, repr(exc)))
                 continue
             items.extend(account_items)
             _log(
                 "account_classify_ok",
                 run_id=run_id,
-                account=account.name,
+                provider=provider,
+                account=account_name,
                 count=len(emails),
                 duration_ms=_ms(t_cls),
             )
@@ -179,6 +201,18 @@ def main() -> int:
             chunk_count=len(chunks),
             duration_ms=_ms(t_send),
         )
+
+        try:
+            state_path = write_digest_state(items, run_id=run_id)
+            if state_path is not None:
+                _log(
+                    "digest_state_written",
+                    run_id=run_id,
+                    path=str(state_path),
+                    item_count=len(items),
+                )
+        except Exception as exc:  # noqa: BLE001 — never fail the run on state-write errors
+            _log("digest_state_write_failed", run_id=run_id, error=repr(exc))
 
         if failed_accounts:
             names = ", ".join(name for name, _ in failed_accounts)

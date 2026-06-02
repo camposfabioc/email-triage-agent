@@ -36,8 +36,23 @@ def build_digest(
     """Render the daily digest as ≥1 Telegram-sized text chunks."""
     day = today or date.today()
     header = _render_header(day, len(items), _count_by_category(items))
+    return _pack(header, ordered_items(items))
+
+
+def ordered_items(items: list[ClassifiedEmail]) -> list[ClassifiedEmail]:
+    """Return ``items`` in the same order the digest renders them.
+
+    Order: account (input order) → category (ACTION → FYI → NOISE) → input
+    order within category. Used both by the formatter and by the state-file
+    writer so the displayed ``#N`` numbers and the persisted action map
+    agree.
+    """
     grouped = _group(items)
-    return _pack(header, grouped)
+    flat: list[ClassifiedEmail] = []
+    for _account, cats in grouped.items():
+        for _category, its in cats.items():
+            flat.extend(its)
+    return flat
 
 
 def _render_header(today: date, total: int, counts: dict[str, int]) -> str:
@@ -76,16 +91,18 @@ def _group(
     return grouped
 
 
-def _render_email_block(item: ClassifiedEmail) -> str:
+def _render_email_block(item: ClassifiedEmail, n: int | None = None) -> str:
     subject = item.email.subject if item.email.subject else "(sem assunto)"
+    prefix = f"#{n}\n" if n is not None else ""
     return (
+        f"{prefix}"
         f"Sender: {html.escape(item.email.from_)}\n"
         f"Subject: {html.escape(subject)}\n"
         f"[{item.classification.category}] {html.escape(item.classification.summary)}"
     )
 
 
-def _truncate_email_block(item: ClassifiedEmail, budget: int) -> str:
+def _truncate_email_block(item: ClassifiedEmail, budget: int, n: int | None = None) -> str:
     """Best-effort truncation of an oversized email block to ≤ budget chars.
 
     Sender is preserved if possible; subject and summary are shortened first.
@@ -94,9 +111,11 @@ def _truncate_email_block(item: ClassifiedEmail, budget: int) -> str:
     cat = item.classification.category
     subject = item.email.subject if item.email.subject else "(sem assunto)"
     summary = item.classification.summary
+    prefix = f"#{n}\n" if n is not None else ""
 
     def render() -> str:
         return (
+            f"{prefix}"
             f"Sender: {html.escape(sender)}\n"
             f"Subject: {html.escape(subject)}\n"
             f"[{cat}] {html.escape(summary)}"
@@ -121,28 +140,22 @@ def _account_header(account: str) -> str:
 
 def _pack(
     header: str,
-    grouped: "OrderedDict[str, OrderedDict[str, list[ClassifiedEmail]]]",
+    flat: list[ClassifiedEmail],
 ) -> list[str]:
     """Greedy packing into ≤ TELEGRAM_MAX_CHARS chunks.
 
     Header (title + per-category counts) lives on the first chunk only.
     Continuation chunks repeat the bold `=== account: <name> ===` sub-header
-    so each chunk stands alone. The category tag travels with each email
-    block (`[CATEGORY] summary`), so no separate category sub-header is
-    rendered.
+    so each chunk stands alone. Each email block carries a stable global
+    ``#N`` prefix (1..len(flat)) so a Telegram reply can reference items.
     """
-    flat: list[tuple[str, ClassifiedEmail]] = []
-    for account, cats in grouped.items():
-        for _category, its in cats.items():
-            for it in its:
-                flat.append((account, it))
-
     chunks: list[str] = []
     current = header
     cur_account: str | None = None
 
-    for account, item in flat:
-        body = _render_email_block(item)
+    for idx, item in enumerate(flat, start=1):
+        account = item.account
+        body = _render_email_block(item, n=idx)
         acct_hdr = _account_header(account)
 
         if not current:
@@ -166,7 +179,7 @@ def _pack(
         if len(fixed) + len(body) <= TELEGRAM_MAX_CHARS:
             current = fixed + body
         else:
-            current = fixed + _truncate_email_block(item, TELEGRAM_MAX_CHARS - len(fixed))
+            current = fixed + _truncate_email_block(item, TELEGRAM_MAX_CHARS - len(fixed), n=idx)
         cur_account = account
 
     if current:

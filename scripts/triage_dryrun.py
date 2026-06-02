@@ -11,24 +11,33 @@ from dotenv import load_dotenv
 
 from emailtriage.classifier import classify
 from emailtriage.gmail_client import load_accounts, fetch_unread_last_24h
+from emailtriage.imap_client import (
+    fetch_unread_last_24h as imap_fetch_unread_last_24h,
+    load_imap_accounts,
+)
 
 
 def main() -> int:
     load_dotenv()
 
     try:
-        accounts = load_accounts()
-    except ValueError as exc:
+        gmail_accounts = load_accounts()
+        imap_accounts = load_imap_accounts()
+    except (ValueError, FileNotFoundError) as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
 
-    total = len(accounts)
+    fetchers = (
+        [("gmail", a, fetch_unread_last_24h) for a in gmail_accounts]
+        + [("imap", a, imap_fetch_unread_last_24h) for a in imap_accounts]
+    )
+    total = len(fetchers)
     ok = 0
 
-    for account in accounts:
-        print(f"=== account: {account.name} ===")
+    for provider, account, fetch_fn in fetchers:
+        print(f"=== {provider} account: {account.name} ===")
         try:
-            emails = fetch_unread_last_24h(account)
+            emails = fetch_fn(account)
             print(f"Fetched {len(emails)} emails")
             for email in emails:
                 result = classify(email)

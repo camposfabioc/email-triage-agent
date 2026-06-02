@@ -11,14 +11,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from dotenv import load_dotenv
 from google_auth_oauthlib.flow import InstalledAppFlow
 
-from emailtriage.gmail_client import GMAIL_READONLY_SCOPE, Account, load_accounts
+from emailtriage.gmail_client import GMAIL_SCOPE, Account, load_accounts
 
 
 def authorize(account: Account) -> None:
     print(f"\n=== Authorizing account: {account.name} ===")
     print(f"Sign in with the Google account you want to register as '{account.name}'.")
     flow = InstalledAppFlow.from_client_secrets_file(
-        str(account.credentials_path), scopes=[GMAIL_READONLY_SCOPE]
+        str(account.credentials_path), scopes=[GMAIL_SCOPE]
     )
     creds = flow.run_local_server(port=0)
     account.token_path.parent.mkdir(parents=True, exist_ok=True)

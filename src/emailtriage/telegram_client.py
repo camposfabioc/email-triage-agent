@@ -142,6 +142,47 @@ def send(text: str, *, config: TelegramConfig | None = None) -> None:
     )
 
 
+def get_updates(
+    offset: int,
+    *,
+    timeout: int = 0,
+    config: TelegramConfig | None = None,
+) -> list[dict]:
+    """Fetch pending updates from Telegram via getUpdates (short poll by default).
+
+    Returns the raw list of update objects. ``offset`` must be the first
+    unprocessed ``update_id`` (caller persists it). Raises
+    ``TelegramSendError`` on permanent 4xx; for transient errors we return
+    an empty list so the caller can retry on the next cron tick.
+    """
+    cfg = config or _load_config()
+    url = f"{_API_BASE}/bot{cfg.bot_token}/getUpdates"
+    params = {"offset": offset, "timeout": timeout, "allowed_updates": ["message"]}
+    try:
+        with httpx.Client(timeout=_HTTP_TIMEOUT_SECONDS + timeout) as client:
+            response = client.get(url, params=params)
+    except httpx.HTTPError as exc:
+        logger.warning("telegram getUpdates network error: %s", type(exc).__name__)
+        return []
+    status = response.status_code
+    if 200 <= status < 300:
+        try:
+            data = response.json()
+        except ValueError:
+            return []
+        if not isinstance(data, dict) or not data.get("ok"):
+            return []
+        result = data.get("result")
+        return list(result) if isinstance(result, list) else []
+    if status == 429 or 500 <= status < 600:
+        logger.warning("telegram getUpdates transient HTTP %d", status)
+        return []
+    body_snippet = _short_body(response.text, cfg.bot_token)
+    raise TelegramSendError(
+        f"Telegram getUpdates rejected: HTTP {status} — {body_snippet}"
+    )
+
+
 def send_digest(chunks: list[str], *, config: TelegramConfig | None = None) -> None:
     """Send each chunk as a separate Telegram message, pausing between chunks.
 

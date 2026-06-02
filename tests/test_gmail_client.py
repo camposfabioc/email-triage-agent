@@ -199,6 +199,54 @@ def test_fetch_pagination(monkeypatch, account):
     assert [e.from_ for e in result] == ["1", "2", "3"]
 
 
+def test_fetch_captures_gmail_id(monkeypatch, account):
+    payload = _make_payload(
+        "abc123",
+        headers=[{"name": "From", "value": "X"}, {"name": "Subject", "value": "y"}],
+        body_data=_b64("body"),
+    )
+    service = _fake_service(
+        list_responses=[{"messages": [{"id": "abc123"}]}],
+        get_responses={"abc123": payload},
+    )
+    monkeypatch.setattr(gmail_client, "_build_service", lambda a: service)
+    [email] = fetch_unread_last_24h(account)
+    assert email.gmail_id == "abc123"
+    assert email.uid is None
+
+
+def test_trash_calls_messages_trash(monkeypatch, account):
+    messages = MagicMock()
+    trash_exec = MagicMock()
+    messages.trash.return_value = trash_exec
+    users = MagicMock()
+    users.messages.return_value = messages
+    service = MagicMock()
+    service.users.return_value = users
+    monkeypatch.setattr(gmail_client, "_build_service", lambda a: service)
+
+    gmail_client.trash(account, "mid-1")
+    messages.trash.assert_called_once_with(userId="me", id="mid-1")
+    trash_exec.execute.assert_called_once()
+
+
+def test_mark_read_removes_unread_label(monkeypatch, account):
+    messages = MagicMock()
+    mod_exec = MagicMock()
+    messages.modify.return_value = mod_exec
+    users = MagicMock()
+    users.messages.return_value = messages
+    service = MagicMock()
+    service.users.return_value = users
+    monkeypatch.setattr(gmail_client, "_build_service", lambda a: service)
+
+    gmail_client.mark_read(account, "mid-9")
+    messages.modify.assert_called_once_with(
+        userId="me", id="mid-9", body={"removeLabelIds": ["UNREAD"]}
+    )
+    mod_exec.execute.assert_called_once()
+
+
 def test_fetch_missing_subject_header(monkeypatch, account):
     payload = _make_payload(
         "m1",

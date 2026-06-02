@@ -45,12 +45,26 @@ Phases are ordered so each one produces something runnable end-to-end before the
 - Top-level failure alert: any uncaught exception (or `TelegramSendError` from the digest send) triggers a short `EmailTriage failed: <stage> — <ExceptionType>: <msg>` message. If the alert itself fails, the failure is logged and `main` still exits non-zero — never crash twice
 - Exit codes: `0` success, `1` partial or send failure, `2` config error (no Telegram contact)
 
+## Phase 5.5 — Interactive Telegram replies
+- Add stable `#N` numbering to each digest email block (global, 1..N across accounts)
+- After a non-empty digest send, persist `state/last_digest.json` mapping each `#N` to `(kind, account, message_id|uid, sender, subject)`
+- Escalate Gmail scope from `gmail.readonly` to `gmail.modify`; add `trash()` and `mark_read()` helpers
+- Add IMAP `trash()` (UID MOVE, fallback COPY + STORE \Deleted + EXPUNGE) and `mark_read()` (UID STORE +FLAGS \Seen); resolve Trash folder per provider with sensible defaults overridable via `trash_folder` in the per-account secret JSON
+- Preserve IMAP UID through the fetch path (UID SEARCH/FETCH); extend `Email` with `gmail_id` and `uid` (exactly one set per email)
+- Add `telegram_client.get_updates(offset)` (short poll, message-only allowed_updates)
+- New module `python -m emailtriage.replies`: loads state, polls getUpdates, filters to configured `TELEGRAM_CHAT_ID`, calls Ollama with a strict JSON schema (`actions: [{ids, op: trash|read}]`), dispatches per-id, acknowledges with `✅`/`⚠️` summary; persists Telegram offset
+- Stale-state guard: refuse to act if `last_digest.json` is older than 48h
+- Second cron entry (Phase 6 will wire it): `*/5 7-22 * * * scripts/run_replies.sh`
+
 ## Phase 6 — Scheduling & RPi deployment
-- Deploy the repo to the Raspberry Pi 5 (8 GB, NVMe boot); install Python 3.11+, Ollama (systemd service), pull `qwen2.5:3b`
-- `scripts/run_cron.sh` wrapper: loads `.env`, activates venv, runs `python -m emailtriage.main`, redirects to log
-- Cron entry on the Pi: `0 7 * * * /path/to/scripts/run_cron.sh`
+- Deploy the repo to the Raspberry Pi 5 (8 GB), **Raspberry Pi OS Lite 64-bit**, **SD card boot today** (NVMe migration documented for when the drive arrives); install Python 3.11+, Ollama (systemd service), pull `qwen2.5:3b`
+- System timezone `Europe/Amsterdam` (cron's `0 7 * * *` interpreted in local CET/CEST; DST handled by the OS)
+- `scripts/run_cron.sh` wrapper: loads `.env`, activates venv, runs `python -m emailtriage.main`, redirects to `~/.local/state/emailtriage/run.log` (overridable via `EMAILTRIAGE_LOG`)
+- `scripts/run_replies.sh` wrapper (same shape, runs `python -m emailtriage.replies`) — wires the Phase 5.5 reply-handler cron entry deferred from that phase
+- Two cron entries on the Pi: `0 7 * * * run_cron.sh` (digest) and `*/5 7-22 * * * run_replies.sh` (replies)
+- `deploy/logrotate.emailtriage` config (daily, keep 14, compress, `copytruncate`); installed once into `/etc/logrotate.d/` with paths substituted
 - Verify with a one-off `* * * * *` test entry, then revert to 07:00
-- README "Deployment" section documenting the Pi setup end-to-end
+- README "Deployment" section documenting the Pi setup end-to-end, including: first-boot SSH enablement (no GUI on Lite), secrets transfer via `scp`, SD→NVMe migration via `rpi-clone`, and reboot/power-loss behavior (no catch-up — silence at 07:00 is the alert; daily heartbeat from Phase 5 is the liveness signal)
 
 ## Phase 7 — Hardening (post-MVP)
 - Token refresh edge cases (re-auth flow when refresh token revoked)

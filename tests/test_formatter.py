@@ -275,6 +275,34 @@ def test_no_chunk_ever_exceeds_limit_on_mixed_workload():
         assert "ACTION: 12 | FYI: 12 | NOISE: 12" not in c
 
 
+# --- Phase 5.5: global #N numbering ---
+
+
+def test_global_numbering_starts_at_one_and_is_sequential():
+    items = [_ce(account="a", subject=f"a{i}") for i in range(3)] + [
+        _ce(account="b", subject=f"b{i}") for i in range(2)
+    ]
+    text = build_digest(items, today=date(2026, 5, 28))[0]
+    # Numbers appear in render order, 1..5
+    for n in (1, 2, 3, 4, 5):
+        assert f"#{n}\n" in text
+    # And in increasing order (no shuffling)
+    positions = [text.index(f"#{n}\n") for n in (1, 2, 3, 4, 5)]
+    assert positions == sorted(positions)
+
+
+def test_numbering_follows_category_order_not_input_order():
+    # Input puts NOISE before ACTION — render order should still emit #1 = ACTION.
+    items = [
+        _ce(category="NOISE", subject="noise"),
+        _ce(category="ACTION", subject="action"),
+    ]
+    text = build_digest(items, today=date(2026, 5, 28))[0]
+    assert text.index("#1\n") < text.index("#2\n")
+    assert text.index("#1\n") < text.index("[ACTION]")
+    assert text.index("#2\n") < text.index("[NOISE]")
+
+
 # --- Single-chunk happy path ---
 
 
