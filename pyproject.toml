@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "emailtriage"
+version = "0.5.5"
+description = "Personal email triage agent: Gmail/IMAP → local LLM classification → Telegram digest with interactive reply actions."
+requires-python = ">=3.11"
+dependencies = [
+    "google-api-python-client",
+    "google-auth-oauthlib",
+    "google-auth-httplib2",
+    "httpx",
+    "python-dotenv",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

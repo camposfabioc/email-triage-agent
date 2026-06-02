@@ -1,0 +1,18 @@
+# EmailTriage log rotation.
+#
+# Install on the Pi:
+#   sudo cp deploy/logrotate.emailtriage /etc/logrotate.d/emailtriage
+#   sudo sed -i "s|__LOG_PATH__|/home/<user>/.local/state/emailtriage/run.log|; s|__USER__|<user>|g" /etc/logrotate.d/emailtriage
+#   sudo logrotate -d /etc/logrotate.d/emailtriage   # dry-run to confirm
+#
+# Replace <user> with the deploy user (the one whose crontab runs scripts/run_cron.sh).
+
+__LOG_PATH__ {
+    daily
+    rotate 14
+    compress
+    missingok
+    notifempty
+    copytruncate
+    su __USER__ __USER__
+}
