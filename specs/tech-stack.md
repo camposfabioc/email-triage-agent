@@ -1,5 +1,13 @@
 # Tech Stack
 
+> **Note — this is the original design doc; the project evolved past some of it.**
+> It's kept as the initial architecture record. Where the shipped system diverged, it did so deliberately as requirements grew — the [roadmap](roadmap.md) and code are the source of truth. Key changes since this was written:
+> - **IMAP added** (Phase 1.5) — originally "rejected" below, but non-Gmail inboxes (Yahoo/iCloud) needed it; the fetch layer was generalized behind a common `Email` shape.
+> - **Gmail scope `readonly` → `modify`** (Phase 5.5) — to support interactive trash / mark-as-read from the Telegram digest.
+> - **Boot from SD card first, NVMe later** (Phase 6) — NVMe drive wasn't available at deploy time; migration is documented rather than blocking.
+> - **Packaging via `pyproject.toml`** (`pip install -e .`) instead of `requirements.txt`.
+> - **Telegram via raw `httpx`** (the minimal-dependency option floated below), not `python-telegram-bot`.
+
 ## Language & runtime
 - **Python 3.11+**
 - Dependency management: `uv` or `pip` + `requirements.txt` (decided at scaffolding time)
