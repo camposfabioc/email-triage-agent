@@ -39,6 +39,9 @@ class DigestItemRef:
     uid: str | None         # IMAP UID (when kind == "imap")
     sender: str
     subject: str
+    # Added in Phase 6.2 for re-digest. Default "" keeps old state files loadable.
+    category: str = ""
+    summary: str = ""
 
 
 @dataclass(frozen=True)
@@ -79,6 +82,8 @@ def _item_ref(n: int, item: ClassifiedEmail) -> DigestItemRef:
         uid=email.uid,
         sender=email.from_,
         subject=email.subject or "",
+        category=item.classification.category,
+        summary=item.classification.summary,
     )
 
 

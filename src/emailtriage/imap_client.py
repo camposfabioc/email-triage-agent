@@ -232,6 +232,23 @@ def mark_read(account: ImapAccount, uid: str) -> None:
         conn.logout()
 
 
+def star(account: ImapAccount, uid: str) -> None:
+    """Set the \\Flagged flag on a message by UID (IMAP equivalent of starred)."""
+    conn = _open_writable(account)
+    try:
+        status, data = conn.uid("STORE", uid, "+FLAGS", "(\\Flagged)")
+        if status != "OK":
+            raise RuntimeError(
+                f"IMAP STORE \\Flagged failed for {account.name} uid={uid}: status={status} data={data!r}"
+            )
+    finally:
+        try:
+            conn.close()
+        except imaplib.IMAP4.error:
+            pass
+        conn.logout()
+
+
 def trash(account: ImapAccount, uid: str) -> None:
     """Move a message to the account's Trash folder by UID."""
     conn = _open_writable(account)

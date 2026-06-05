@@ -149,3 +149,13 @@ def mark_read(account: Account, message_id: str) -> None:
         id=message_id,
         body={"removeLabelIds": [UNREAD_LABEL]},
     ).execute()
+
+
+def star(account: Account, message_id: str) -> None:
+    """Add the STARRED label to a Gmail message. Requires gmail.modify."""
+    service = _build_service(account)
+    service.users().messages().modify(
+        userId="me",
+        id=message_id,
+        body={"addLabelIds": ["STARRED"]},
+    ).execute()

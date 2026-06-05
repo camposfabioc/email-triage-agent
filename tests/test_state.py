@@ -72,3 +72,52 @@ def test_offset_roundtrip(tmp_path, monkeypatch):
     assert state_mod.read_offset() == 0
     state_mod.write_offset(123)
     assert state_mod.read_offset() == 123
+
+
+# --- Phase 6.2: category/summary round-trip ---
+
+
+def test_category_and_summary_persist(tmp_path, monkeypatch):
+    monkeypatch.setenv("STATE_DIR", str(tmp_path))
+    items = [
+        _ce("personal", gmail_id="g1", category="ACTION"),
+        _ce("yahoo", uid="42", category="NOISE"),
+    ]
+    state_mod.write_digest_state(items, run_id="r1")
+    loaded = state_mod.load_digest_state()
+    assert loaded is not None
+    assert loaded.items[0].category == "ACTION"
+    assert loaded.items[0].summary == "sum"
+    assert loaded.items[1].category == "NOISE"
+    assert loaded.items[1].summary == "sum"
+
+
+def test_load_old_state_missing_category_summary(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("STATE_DIR", str(tmp_path))
+    # Simulate a state file written before Phase 6.2 (no category/summary keys)
+    old_payload = {
+        "version": 1,
+        "run_id": "old",
+        "sent_at": "2026-06-01T07:00:00+00:00",
+        "items": [
+            {
+                "n": 1,
+                "account": "personal",
+                "kind": "gmail",
+                "message_id": "abc",
+                "uid": None,
+                "sender": "x@x.com",
+                "subject": "old subject",
+            }
+        ],
+    }
+    path = state_mod._digest_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(old_payload))
+
+    loaded = state_mod.load_digest_state()
+    assert loaded is not None
+    ref = loaded.items[0]
+    assert ref.category == ""
+    assert ref.summary == ""

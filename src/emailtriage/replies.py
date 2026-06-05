@@ -15,7 +15,6 @@ Hard rules:
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import sys
@@ -25,20 +24,22 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-import httpx
+import re
+
 from dotenv import load_dotenv
 
-from emailtriage.classifier import OllamaConfig, _load_config as _load_ollama_config
 from emailtriage.gmail_client import (
     Account as GmailAccount,
     load_accounts as load_gmail_accounts,
     mark_read as gmail_mark_read,
+    star as gmail_star,
     trash as gmail_trash,
 )
 from emailtriage.imap_client import (
     ImapAccount,
     load_imap_accounts,
     mark_read as imap_mark_read,
+    star as imap_star,
     trash as imap_trash,
 )
 from emailtriage.main import _JsonFormatter, _configure_logging
@@ -54,24 +55,6 @@ from emailtriage.telegram_client import TelegramSendError, get_updates, send
 logger = logging.getLogger("emailtriage.replies")
 
 _STATE_STALE_HOURS = 48
-_OLLAMA_HTTP_TIMEOUT_SECONDS = 120.0
-_ALLOWED_OPS: frozenset[str] = frozenset({"trash", "read"})
-
-_SYSTEM_PROMPT = """Você traduz uma resposta do usuário (em português ou inglês) em um plano de ações sobre e-mails identificados por números #1..#N.
-
-Operações permitidas:
-- "trash": mover para o lixo / mover para a lixeira / move to trash / delete / apagar.
-- "read": marcar como lido / mark as read.
-
-Responda APENAS com um objeto JSON válido no formato:
-{"actions": [{"ids": [1, 2, 5], "op": "trash"}, {"ids": [3, 4], "op": "read"}], "unrecognized": []}
-
-Regras:
-- Use somente os números que aparecem na lista fornecida.
-- Se houver pedidos para operações fora de "trash" e "read", coloque-os como strings em "unrecognized".
-- Sem texto adicional, sem markdown, sem explicações.
-- Se a resposta não pedir ação alguma, devolva {"actions": [], "unrecognized": []}.
-"""
 
 
 # ---------- Parsing ----------
@@ -89,74 +72,67 @@ class ParsedCommand:
     unrecognized: list[str]
 
 
-def _build_user_prompt(reply_text: str, items: list[DigestItemRef]) -> str:
-    lines = ["Resposta do usuário:", reply_text.strip(), "", "Lista de e-mails do último digest:"]
-    for it in items:
-        subject = it.subject or "(sem assunto)"
-        lines.append(f"#{it.n} — {it.sender} — {subject}")
-    return "\n".join(lines)
+_MULTIWORD_KW: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"marcar\s+como\s+lido", re.IGNORECASE), "ler"),
+    (re.compile(r"mark\s+as\s+read", re.IGNORECASE), "ler"),
+]
+
+_KW_TO_OP: dict[str, str] = {
+    "apagar": "trash",
+    "deletar": "trash",
+    "delete": "trash",
+    "trash": "trash",
+    "lixo": "trash",
+    "favoritar": "star",
+    "estrelar": "star",
+    "favorito": "star",
+    "star": "star",
+    "ler": "read",
+    "marcar": "read",
+}
+
+_KW_SPLIT_RE = re.compile(
+    r"\b(" + "|".join(re.escape(k) for k in sorted(_KW_TO_OP, key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
 
 
-def _call_ollama(cfg: OllamaConfig, system: str, user: str) -> str:
-    url = f"{cfg.host.rstrip('/')}/api/chat"
-    payload = {
-        "model": cfg.model,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        "stream": False,
-        "format": "json",
-        "options": {"temperature": 0},
-    }
-    with httpx.Client(timeout=_OLLAMA_HTTP_TIMEOUT_SECONDS) as client:
-        response = client.post(url, json=payload)
-        response.raise_for_status()
-        data = response.json()
-    return data["message"]["content"]
+def _parse_regex(text: str, valid_ids: set[int]) -> ParsedCommand:
+    normalized = text
+    for pattern, replacement in _MULTIWORD_KW:
+        normalized = pattern.sub(replacement, normalized)
 
+    tokens = _KW_SPLIT_RE.split(normalized)
 
-def _parse_response(content: str, valid_ids: set[int]) -> ParsedCommand:
-    obj = json.loads(content)
-    raw_actions = obj.get("actions") or []
-    unrecognized = obj.get("unrecognized") or []
     actions: list[Action] = []
-    for a in raw_actions:
-        op = a.get("op")
-        ids = a.get("ids") or []
-        if op not in _ALLOWED_OPS:
-            unrecognized.append(str(op))
+    for i in range(1, len(tokens) - 1, 2):
+        kw = tokens[i].lower()
+        segment = tokens[i + 1]
+        op = _KW_TO_OP.get(kw)
+        if op is None:
             continue
-        clean_ids: list[int] = []
-        for raw in ids:
-            try:
+
+        if re.search(r"\b(tudo|todos|all)\b", segment, re.IGNORECASE):
+            ids = sorted(valid_ids)
+        else:
+            seen: set[int] = set()
+            ids = []
+            for raw in re.findall(r"\d+", segment):
                 n = int(raw)
-            except (TypeError, ValueError):
-                continue
-            if n in valid_ids and n not in clean_ids:
-                clean_ids.append(n)
-        if clean_ids:
-            actions.append(Action(op=op, ids=clean_ids))
-    return ParsedCommand(actions=actions, unrecognized=[str(u) for u in unrecognized if u])
+                if n in valid_ids and n not in seen:
+                    seen.add(n)
+                    ids.append(n)
+
+        if ids:
+            actions.append(Action(op=op, ids=ids))
+
+    return ParsedCommand(actions=actions, unrecognized=[])
 
 
-def parse_command(
-    reply_text: str,
-    items: list[DigestItemRef],
-    *,
-    cfg: OllamaConfig | None = None,
-) -> ParsedCommand | None:
-    """Returns the parsed plan, or ``None`` if Ollama failed twice."""
-    cfg = cfg or _load_ollama_config()
+def parse_command(reply_text: str, items: list[DigestItemRef]) -> ParsedCommand:
+    """Parse a user reply into an action plan using deterministic regex."""
     valid_ids = {it.n for it in items}
-    user_prompt = _build_user_prompt(reply_text, items)
-    for attempt in (1, 2):
-        try:
-            content = _call_ollama(cfg, _SYSTEM_PROMPT, user_prompt)
-            return _parse_response(content, valid_ids)
-        except (httpx.HTTPError, json.JSONDecodeError, ValueError, KeyError) as exc:
-            logger.warning("parse_command attempt %d failed: %s", attempt, exc)
-    return None
+    return _parse_regex(reply_text, valid_ids)
 
 
 # ---------- Action dispatch ----------
@@ -186,6 +162,8 @@ def _dispatch_one(ref: DigestItemRef, op: str, cache: _AccountCache) -> None:
             gmail_trash(account, ref.message_id)
         elif op == "read":
             gmail_mark_read(account, ref.message_id)
+        elif op == "star":
+            gmail_star(account, ref.message_id)
     elif ref.kind == "imap":
         account = cache.imap.get(ref.account)
         if account is None:
@@ -196,6 +174,8 @@ def _dispatch_one(ref: DigestItemRef, op: str, cache: _AccountCache) -> None:
             imap_trash(account, ref.uid)
         elif op == "read":
             imap_mark_read(account, ref.uid)
+        elif op == "star":
+            imap_star(account, ref.uid)
     else:
         raise RuntimeError(f"unknown kind {ref.kind!r} for #{ref.n}")
 
@@ -206,7 +186,11 @@ def _summarize(
     unrecognized: list[str],
 ) -> str:
     parts: list[str] = []
-    for op, label in (("trash", "movidos para lixo"), ("read", "marcados como lidos")):
+    for op, label in (
+        ("trash", "movidos para lixo"),
+        ("read", "marcados como lidos"),
+        ("star", "favoritados"),
+    ):
         if successes.get(op):
             ids = ", ".join(f"#{n}" for n in sorted(successes[op]))
             parts.append(f"{len(successes[op])} {label} ({ids})")
@@ -222,6 +206,12 @@ def _summarize(
 
 
 # ---------- Main loop ----------
+
+
+def _trigger_main_run() -> None:
+    """Spawn a fresh emailtriage.main run as a subprocess after successful actions."""
+    import subprocess
+    subprocess.run([sys.executable, "-m", "emailtriage.main"], check=False)
 
 
 def _log(event: str, **fields) -> None:
@@ -243,17 +233,19 @@ def _process_message(
     cache: _AccountCache,
     *,
     run_id: str,
-) -> str:
+) -> tuple[str, bool]:
+    """Return (ack_text, had_successes).
+
+    had_successes is True when at least one action was dispatched without error,
+    signalling the caller to trigger a fresh emailtriage.main run.
+    """
     parsed = parse_command(text, state.items)
-    if parsed is None:
-        _log("parse_failed", run_id=run_id, text_len=len(text))
-        return (
-            "❓ Não entendi sua resposta. Exemplos: "
-            "'mover 1,2,5 para lixo' ou 'marcar 3,4 como lido'."
-        )
-    if not parsed.actions and not parsed.unrecognized:
+    if not parsed.actions:
         _log("no_actions", run_id=run_id, text_len=len(text))
-        return "ℹ️ Nenhuma ação reconhecida. Tente 'mover #N para lixo' ou 'marcar #N como lido'."
+        return (
+            "❓ Não entendi. Use: 'apagar N,M', 'favoritar N e M', 'ler N' — ou combine numa mensagem.",
+            False,
+        )
 
     by_n = {it.n: it for it in state.items}
     successes: dict[str, list[int]] = {}
@@ -288,7 +280,8 @@ def _process_message(
                     error=repr(exc),
                 )
 
-    return _summarize(successes, failures, parsed.unrecognized)
+    had_successes = bool(successes)
+    return _summarize(successes, failures, parsed.unrecognized), had_successes
 
 
 def main() -> int:
@@ -362,12 +355,17 @@ def main() -> int:
             skipped += 1
             continue
 
-        ack = _process_message(text, state, cache, run_id=run_id)
+        ack, had_successes = _process_message(text, state, cache, run_id=run_id)
         try:
             send(ack)
             _log("ack_sent", run_id=run_id, ack_len=len(ack))
         except TelegramSendError as exc:
             _log("ack_send_failed", run_id=run_id, error=repr(exc))
+
+        if had_successes:
+            _log("triggering_main_run", run_id=run_id)
+            _trigger_main_run()
+
         processed += 1
 
     write_offset(max_update_id + 1)

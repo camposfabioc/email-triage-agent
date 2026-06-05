@@ -66,7 +66,29 @@ Phases are ordered so each one produces something runnable end-to-end before the
 - Verify with a one-off `* * * * *` test entry, then revert to 07:00
 - README "Deployment" section documenting the Pi setup end-to-end, including: first-boot SSH enablement (no GUI on Lite), secrets transfer via `scp`, SD→NVMe migration via `rpi-clone`, and reboot/power-loss behavior (no catch-up — silence at 07:00 is the alert; daily heartbeat from Phase 5 is the liveness signal)
 
-## Phase 7 — Hardening (post-MVP)
+## Phase 6.1 — Gmail deep-links in Telegram digest
+- Wrap the `#N` number prefix in each Gmail-sourced email block with an HTML anchor pointing to `https://mail.google.com/mail/u/0/#all/<gmail_id>`
+- Tapping the link on mobile opens the Gmail app directly at that message — no manual search needed
+- IMAP-sourced emails (`uid` set, `gmail_id` None) keep the plain-text `#N` prefix — no public deep-link scheme for generic IMAP providers
+- `gmail_id` already fetched since Phase 5.5; no new API calls, no new scopes, no schema changes
+- Telegram already uses `parse_mode=HTML`; the anchor is just another inline HTML element
+- Known limitation: `u/0` is hard-coded — taps always target the first Google account slot in the Gmail app
+
+## Phase 6.2 — Star action + post-action fresh digest
+- Add `star` as a third reply-handler action: Gmail `STARRED` label / IMAP `\Flagged`
+- After any reply with ≥1 successful action, spawn `emailtriage.main` as a subprocess for a fresh fetch + classify + digest
+- Extends `DigestItemRef` with `category` / `summary` (backwards-compatible defaults)
+- `_process_message` returns `tuple[str, bool]`; `_trigger_main_run()` is the subprocess helper
+
+## Phase 7 — Deterministic regex reply parser
+- Replace the `qwen2.5:3b` Ollama call in `replies.py` with a deterministic regex parser — eliminates silent ID omissions and mis-assignments on long or multi-action commands
+- Supported ops: `trash` (apagar/deletar/delete/lixo), `star` (favoritar/estrelar), `read` (ler/marcar como lido)
+- Numbers extracted reliably from comma/space/`e`/`and` separated lists; multi-line messages (newline-separated commands) supported
+- `apagar tudo` expands to all current digest IDs
+- Unrecognized input returns a help message with the expected format
+- Zero LLM dependency in the reply path; Ollama still used only for email classification
+
+## Phase 8 — Hardening (post-MVP)
 - Token refresh edge cases (re-auth flow when refresh token revoked)
 - Model swap: try alternative Ollama models that fit the RPi 5 / 8 GB budget (e.g. `qwen2.5:7b` q4, `llama3.2:3b`, `phi3.5:mini`), compare classification accuracy on a hand-labeled set of 50 emails
 - Optional: persist run history (SQLite) for later review and accuracy tuning
