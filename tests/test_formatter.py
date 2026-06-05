@@ -25,6 +25,8 @@ def _ce(
     category: str = "ACTION",
     summary: str = "Faça algo importante hoje.",
     body_text: str = "olá",
+    gmail_id: str | None = None,
+    uid: str | None = None,
 ) -> ClassifiedEmail:
     email = Email(
         account=account,
@@ -33,6 +35,8 @@ def _ce(
         snippet="snippet",
         body_text=body_text,
         received_at=datetime(2026, 5, 28, tzinfo=timezone.utc),
+        gmail_id=gmail_id,
+        uid=uid,
     )
     return ClassifiedEmail(
         account=account,
@@ -319,3 +323,60 @@ def test_short_digest_fits_in_one_chunk():
     assert lines[2] == "ACTION: 1 | FYI: 1 | NOISE: 0"
     assert "account: personal" in text
     assert "[ACTION]" in text and "[FYI]" in text
+
+
+# --- Phase 6.1: Gmail deep-links ---
+
+
+def test_render_email_block_gmail_link():
+    item = _ce(gmail_id="abc123def456")
+    block = _render_email_block(item, n=1)
+    assert block.startswith(
+        '<a href="https://mail.google.com/mail/u/0/#all/abc123def456">#1</a>\n'
+    )
+
+
+def test_render_email_block_imap_no_link():
+    item = _ce(uid="42")
+    block = _render_email_block(item, n=2)
+    assert block.startswith("#2\n")
+    assert "mail.google.com" not in block
+
+
+def test_render_email_block_no_n_no_prefix():
+    item = _ce(gmail_id="abc123")
+    block = _render_email_block(item)
+    assert not block.startswith("#")
+    assert not block.startswith("<a")
+    assert block.startswith("Sender:")
+
+
+def test_build_digest_gmail_link_present():
+    item = _ce(gmail_id="deadbeef")
+    chunks = build_digest([item], today=date(2026, 5, 28))
+    text = chunks[0]
+    assert "mail.google.com" in text
+    assert '<a href="https://mail.google.com/mail/u/0/#all/deadbeef">#1</a>' in text
+
+
+def test_build_digest_imap_no_link():
+    item = _ce(uid="99")
+    chunks = build_digest([item], today=date(2026, 5, 28))
+    assert all("mail.google.com" not in c for c in chunks)
+
+
+def test_truncate_email_block_preserves_gmail_link():
+    item = _ce(gmail_id="link123", subject="s" * 300, summary="t" * 3000)
+    result = _truncate_email_block(item, budget=200, n=1)
+    assert result.startswith('<a href="https://mail.google.com/mail/u/0/#all/link123">#1</a>\n')
+    assert len(result) <= 200
+
+
+def test_mixed_gmail_and_imap_links():
+    gmail_item = _ce(account="personal", gmail_id="gmailid1", subject="Gmail email")
+    imap_item = _ce(account="work", uid="77", subject="IMAP email")
+    chunks = build_digest([gmail_item, imap_item], today=date(2026, 5, 28))
+    text = chunks[0]
+    assert "mail.google.com" in text
+    assert "gmailid1" in text
+    assert "#2\n" in text

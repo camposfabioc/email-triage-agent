@@ -91,9 +91,17 @@ def _group(
     return grouped
 
 
+def _gmail_prefix(gmail_id: str | None, n: int | None) -> str:
+    if n is None:
+        return ""
+    if gmail_id:
+        return f'<a href="https://mail.google.com/mail/u/0/#all/{gmail_id}">#{n}</a>\n'
+    return f"#{n}\n"
+
+
 def _render_email_block(item: ClassifiedEmail, n: int | None = None) -> str:
     subject = item.email.subject if item.email.subject else "(sem assunto)"
-    prefix = f"#{n}\n" if n is not None else ""
+    prefix = _gmail_prefix(item.email.gmail_id, n)
     return (
         f"{prefix}"
         f"Sender: {html.escape(item.email.from_)}\n"
@@ -111,7 +119,7 @@ def _truncate_email_block(item: ClassifiedEmail, budget: int, n: int | None = No
     cat = item.classification.category
     subject = item.email.subject if item.email.subject else "(sem assunto)"
     summary = item.classification.summary
-    prefix = f"#{n}\n" if n is not None else ""
+    prefix = _gmail_prefix(item.email.gmail_id, n)
 
     def render() -> str:
         return (
