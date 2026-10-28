@@ -2,7 +2,8 @@
 # Network watchdog for the EmailTriage Pi.
 #
 # Runs from root's cron every 5 minutes (/etc/cron.d/net-watchdog). If the default
-# gateway stops answering, it reconnects Wi-Fi. If the gateway is still unreachable
+# gateway stops answering, it reconnects the cable (eth0) and Wi-Fi (wlan0)
+# interfaces. If the gateway is still unreachable
 # after FAIL_LIMIT consecutive checks, it reboots. It reboots at most once per
 # REBOOT_COOLDOWN seconds, so a long router outage can't cause a reboot loop.
 #
@@ -11,7 +12,7 @@
 
 set -u
 
-IFACE=wlan0
+IFACES="eth0 wlan0"    # interfaces missing on this machine are skipped
 FAIL_LIMIT=3            # 3 checks x 5 min = ~15 min without network before rebooting
 MIN_UPTIME=600          # leave the network alone for the first 10 min after boot
 REBOOT_COOLDOWN=3600    # at most one watchdog reboot per hour
@@ -49,7 +50,10 @@ if [ "$fails" -ge "$FAIL_LIMIT" ] && [ $((now - last_reboot)) -ge "$REBOOT_COOLD
     exit 0
 fi
 
-log "gateway ${gw:-<none>} unreachable (check $fails/$FAIL_LIMIT), reconnecting $IFACE"
-nmcli device disconnect "$IFACE" >/dev/null 2>&1
-sleep 5
-nmcli device connect "$IFACE" >/dev/null 2>&1 || log "nmcli device connect $IFACE failed"
+for iface in $IFACES; do
+    [ -e "/sys/class/net/$iface" ] || continue
+    log "gateway ${gw:-<none>} unreachable (check $fails/$FAIL_LIMIT), reconnecting $iface"
+    nmcli device disconnect "$iface" >/dev/null 2>&1
+    sleep 5
+    nmcli device connect "$iface" >/dev/null 2>&1 || log "nmcli device connect $iface failed"
+done
