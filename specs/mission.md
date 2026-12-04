@@ -1,5 +1,10 @@
 # Mission
 
+> **Evolution note:** this is the original mission. Later phases relaxed two statements:
+> the agent is no longer strictly read-only (Phase 5.5 added trash / mark-read / star via
+> Telegram replies, using the `gmail.modify` scope) and it now supports multiple Gmail and
+> IMAP accounts. See [roadmap.md](roadmap.md).
+
 ## What
 EmailTriage is a personal, locally-run agent that classifies the previous day's unread Gmail messages and delivers a single grouped digest to the owner via Telegram every morning at 07:00.
 
