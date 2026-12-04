@@ -24,7 +24,7 @@ flowchart LR
     tg --> phone(["Telegram chat"])
     main --> state[("state/<br/>last_digest.json")]
 
-    phone -. "reply: trash #3, read #1 #2, star #4" .-> replies["replies.py<br/>cron, every 5 min"]
+    phone -. "reply: trash #3, read #1 #2, star #4" .-> replies["replies.py<br/>cron, polled"]
     replies -->|"regex parser, chat-id check"| actions["Gmail / IMAP actions<br/>trash · mark read · star"]
     replies --> state
     watchdog["net-watchdog<br/>(root cron)"] -. "keeps the link up" .-> main
@@ -52,16 +52,48 @@ token is redacted from error messages and logs.
 | **Constrained output and a visible fallback** | The model is called with JSON mode at temperature 0, and the reply is validated. One retry; then the message is labelled NOISE with a `[não classificado]` prefix, so a model failure shows up in the digest instead of silently dropping mail. |
 | **cron plus plain Python, no agent framework or queue** | The workload is one batch per day. The orchestrator is ~270 lines, with per-account failure isolation and JSON-lines logs with a `run_id`. |
 | **Replies parsed with regex, not the LLM** | The reply path can trash mail. A deterministic parser (Portuguese and English keywords, multi-id) is testable, instant and cannot hallucinate an id. Only the configured chat id is honored, and state older than 48 h is refused. |
-| **Trash, not delete; least privilege** | Actions use Gmail's reversible trash. Gmail scope is `gmail.modify`; there is no permanent-delete path. |
+| **Trash, not delete; least privilege** | "Trash" moves mail to the provider's Trash (Gmail trash API; IMAP `MOVE`, or `COPY` to Trash and then expunge from the inbox as a fallback), so a copy always remains. Gmail scope is `gmail.modify`, never full access. |
 | **Surgical Telegram retry** | Network errors, 5xx and 429 (honoring `Retry-After`) are retried with exponential backoff; 4xx fail fast. |
 | **Digest as heartbeat, no catch-up** | The digest is sent even with zero emails, so silence at 07:00 means the system is down. A missed day is not replayed. |
 | **Spec-first development** | Each phase has requirements, plan and validation notes in [`specs/`](specs/README.md), including rejected alternatives. |
 
+## Operating it on a Raspberry Pi
+
+Scheduling is user cron: `scripts/run_cron.sh` at 07:00 and `scripts/run_replies.sh`
+every 5-15 minutes during the day (the cron line is configurable). Both load `.env`,
+activate the venv and append JSON-lines
+to `~/.local/state/emailtriage/run.log`, which `logrotate` rotates daily (14 kept,
+compressed, `copytruncate`). Ollama runs as a systemd service.
+
+After a Wi-Fi link died silently and the Pi stayed unreachable until a power cycle, the
+box was hardened: a **network watchdog** (`deploy/net-watchdog.sh`, root cron) cycles
+`eth0`/`wlan0` when the gateway stops answering and reboots after about 15 minutes of
+failure, at most once an hour; the **systemd journal is persistent** so a hang can be
+diagnosed afterwards; and Wi-Fi power-saving is off. A second incident, a black-holed
+IPv6 upstream that made Google's client hang for 180 s per account, is fixed by
+preferring IPv4 in `gai.conf`.
+
+Install steps, rollback and a symptom → cause table are in [docs/runbook.md](docs/runbook.md).
+
+## Failure handling
+
+| Failure | Behaviour |
+|---|---|
+| One account fails to fetch or classify | Isolated; other accounts still go out. A follow-up message names the failed accounts; exit code 1. |
+| LLM call fails or returns invalid JSON | One retry, then NOISE with a `[não classificado]` marker. |
+| Telegram 5xx / 429 / network error | Retried with backoff (1 s, 2 s, 4 s, honoring `Retry-After`). |
+| Telegram 4xx (bad token or chat id) | Fails fast, with the token redacted. |
+| Digest cannot be sent | Exit code 1 and a best-effort plain-text alert. |
+| Missing or invalid config | Exit code 2 before any network call. |
+| Unexpected exception | Logged with a traceback and a `run_id`, alert sent, exit code 1. |
+| Pi offline at 07:00 | No catch-up; silence is the signal. |
+| Network lost on the Pi | The watchdog reconnects, then reboots. |
+
 ## Results
 
 Evaluated on [`evaluation/dataset.jsonl`](evaluation/dataset.jsonl): **50 synthetic
-emails** (17 ACTION, 16 FYI, 17 NOISE; Portuguese, some English), labelled by the
-author according to the definitions in the classifier prompt. It includes deliberately
+emails** (17 ACTION, 16 FYI, 17 NOISE; Portuguese, some English), LLM-assisted and
+labelled according to the definitions in the classifier prompt (reviewed by the author). It includes deliberately
 hard cases: security alerts, automatic payments, marketing that says "confirm now",
 phishing-style spam, and calendar updates. The harness calls the production
 `classify()` function, temperature 0, one run.
@@ -117,50 +149,19 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same comman
 Python 3.11 and 3.12 with no secrets configured. All eval data is synthetic and uses
 reserved `.example` domains (enforced by a test).
 
-## Operating it on a Raspberry Pi
-
-Scheduling is user cron: `scripts/run_cron.sh` at 07:00 and `scripts/run_replies.sh`
-every 5 minutes during the day. Both load `.env`, activate the venv and append JSON-lines
-to `~/.local/state/emailtriage/run.log`, which `logrotate` rotates daily (14 kept,
-compressed, `copytruncate`). Ollama runs as a systemd service.
-
-After a Wi-Fi link died silently and the Pi stayed unreachable until a power cycle, the
-box was hardened: a **network watchdog** (`deploy/net-watchdog.sh`, root cron) cycles
-`eth0`/`wlan0` when the gateway stops answering and reboots after about 15 minutes of
-failure, at most once an hour; the **systemd journal is persistent** so a hang can be
-diagnosed afterwards; and Wi-Fi power-saving is off. A second incident, a black-holed
-IPv6 upstream that made Google's client hang for 180 s per account, is fixed by
-preferring IPv4 in `gai.conf`.
-
-Install steps, rollback and a symptom → cause table are in [docs/runbook.md](docs/runbook.md).
-
-## Failure handling
-
-| Failure | Behaviour |
-|---|---|
-| One account fails to fetch or classify | Isolated; other accounts still go out. A follow-up message names the failed accounts; exit code 1. |
-| LLM call fails or returns invalid JSON | One retry, then NOISE with a `[não classificado]` marker. |
-| Telegram 5xx / 429 / network error | Retried with backoff (1 s, 2 s, 4 s, honoring `Retry-After`). |
-| Telegram 4xx (bad token or chat id) | Fails fast, with the token redacted. |
-| Digest cannot be sent | Exit code 1 and a best-effort plain-text alert. |
-| Missing or invalid config | Exit code 2 before any network call. |
-| Unexpected exception | Logged with a traceback and a `run_id`, alert sent, exit code 1. |
-| Pi offline at 07:00 | No catch-up; silence is the signal. |
-| Network lost on the Pi | The watchdog reconnects, then reboots. |
-
 ## Limitations
 
 - **Classification accuracy is modest** with the 3B model (see Results) and was only
-  measured on a small synthetic set: 50 items, a single annotator, one run, so one
-  email is worth 2 points. The set was written by the prompt's author, which likely
-  flatters the result. It says nothing about accuracy on real mail.
+  measured on a small synthetic set: 50 items, labels from a single source (LLM-assisted,
+  author-reviewed), one run, so one email is worth 2 points. The set follows the same
+  category definitions as the prompt, which likely flatters the result. It says nothing about accuracy on real mail.
 - The prompt and the digest summaries are in Brazilian Portuguese; other languages
   are not evaluated.
 - One owner and one Telegram chat; not multi-tenant.
 - Only the first 2000 characters of a body are classified. Attachments, HTML layout and
   threads are ignored.
 - Only unread mail in the Gmail primary tab from the last 24 h is considered.
-- Replies are polled (cron, not webhooks), so an action can take up to 5 minutes.
+- Replies are polled (cron, not webhooks), so an action can take up to one polling interval (5-15 minutes).
 - Daily-batch design: no real-time notifications.
 
 ## Repository layout
