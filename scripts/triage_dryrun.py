@@ -10,9 +10,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from dotenv import load_dotenv
 
 from emailtriage.classifier import classify
-from emailtriage.gmail_client import load_accounts, fetch_unread_last_24h
+from emailtriage.gmail_client import fetch_unread_last_24h, load_accounts
 from emailtriage.imap_client import (
     fetch_unread_last_24h as imap_fetch_unread_last_24h,
+)
+from emailtriage.imap_client import (
     load_imap_accounts,
 )
 

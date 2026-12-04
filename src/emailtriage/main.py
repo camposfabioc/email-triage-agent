@@ -19,10 +19,12 @@ from datetime import datetime, timezone
 from dotenv import load_dotenv
 
 from emailtriage.classifier import classify
-from emailtriage.formatter import ClassifiedEmail, build_digest, ordered_items
+from emailtriage.formatter import ClassifiedEmail, build_digest
 from emailtriage.gmail_client import fetch_unread_last_24h, load_accounts
 from emailtriage.imap_client import (
     fetch_unread_last_24h as imap_fetch_unread_last_24h,
+)
+from emailtriage.imap_client import (
     load_imap_accounts,
 )
 from emailtriage.state import write_digest_state

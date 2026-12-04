@@ -132,8 +132,8 @@ def stub(monkeypatch):
 
 
 def _events(stub) -> list[dict]:
-    lines = [l for l in stub["log_stream"].getvalue().splitlines() if l.strip()]
-    return [json.loads(l) for l in lines]
+    lines = [ln for ln in stub["log_stream"].getvalue().splitlines() if ln.strip()]
+    return [json.loads(ln) for ln in lines]
 
 
 def _names(events) -> list[str]:

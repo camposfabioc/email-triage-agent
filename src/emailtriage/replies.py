@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 import time
 import traceback
@@ -24,25 +25,37 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-import re
-
 from dotenv import load_dotenv
 
 from emailtriage.gmail_client import (
     Account as GmailAccount,
+)
+from emailtriage.gmail_client import (
     load_accounts as load_gmail_accounts,
+)
+from emailtriage.gmail_client import (
     mark_read as gmail_mark_read,
+)
+from emailtriage.gmail_client import (
     star as gmail_star,
+)
+from emailtriage.gmail_client import (
     trash as gmail_trash,
 )
 from emailtriage.imap_client import (
     ImapAccount,
     load_imap_accounts,
+)
+from emailtriage.imap_client import (
     mark_read as imap_mark_read,
+)
+from emailtriage.imap_client import (
     star as imap_star,
+)
+from emailtriage.imap_client import (
     trash as imap_trash,
 )
-from emailtriage.main import _JsonFormatter, _configure_logging
+from emailtriage.main import _configure_logging
 from emailtriage.state import (
     DigestItemRef,
     DigestState,

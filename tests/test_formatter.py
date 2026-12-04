@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-import pytest
-
 from emailtriage.classifier import Classification
 from emailtriage.formatter import (
     CATEGORY_ORDER,

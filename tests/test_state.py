@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from emailtriage import state as state_mod
 from emailtriage.classifier import Classification
 from emailtriage.formatter import ClassifiedEmail
 from emailtriage.gmail_client import Email
-from emailtriage import state as state_mod
 
 
 def _ce(account: str, gmail_id: str | None = None, uid: str | None = None, *, subject: str = "s", category: str = "ACTION") -> ClassifiedEmail:

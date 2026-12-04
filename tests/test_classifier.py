@@ -10,12 +10,12 @@ import pytest
 
 from emailtriage import classifier
 from emailtriage.classifier import (
+    _SYSTEM_PROMPT,
     CATEGORIES,
     Classification,
     OllamaConfig,
     _build_user_prompt,
     _load_config,
-    _SYSTEM_PROMPT,
     classify,
 )
 from emailtriage.gmail_client import Email
