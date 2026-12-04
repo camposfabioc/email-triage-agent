@@ -1,0 +1,140 @@
+{
+  "n": 50,
+  "accuracy": 0.7,
+  "macro_f1": 0.6845959595959595,
+  "per_class": {
+    "ACTION": {
+      "precision": 0.5483870967741935,
+      "recall": 1.0,
+      "f1": 0.7083333333333333,
+      "support": 17
+    },
+    "FYI": {
+      "precision": 1.0,
+      "recall": 0.375,
+      "f1": 0.5454545454545454,
+      "support": 16
+    },
+    "NOISE": {
+      "precision": 0.9230769230769231,
+      "recall": 0.7058823529411765,
+      "f1": 0.8000000000000002,
+      "support": 17
+    }
+  },
+  "confusion": {
+    "ACTION": {
+      "ACTION": 17,
+      "FYI": 0,
+      "NOISE": 0
+    },
+    "FYI": {
+      "ACTION": 9,
+      "FYI": 6,
+      "NOISE": 1
+    },
+    "NOISE": {
+      "ACTION": 5,
+      "FYI": 0,
+      "NOISE": 12
+    }
+  },
+  "backend": "ollama:qwen2.5:3b",
+  "misclassified": [
+    {
+      "id": "e20",
+      "subject": "Recibo da sua assinatura",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e23",
+      "subject": "Seu extrato de março está disponível",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e24",
+      "subject": "Reserva confirmada — SK203",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e25",
+      "subject": "Escritório fechado na sexta",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e26",
+      "subject": "Notas da reunião de hoje",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e27",
+      "subject": "Pagamento recebido",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e28",
+      "subject": "Your ticket #5521 was resolved",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e29",
+      "subject": "Débito automático realizado",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e31",
+      "subject": "Updated: Standup moved to 10:15",
+      "true": "FYI",
+      "pred": "NOISE"
+    },
+    {
+      "id": "e32",
+      "subject": "Confirmação de reserva",
+      "true": "FYI",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e42",
+      "subject": "Você tem 1.200 pontos para trocar",
+      "true": "NOISE",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e43",
+      "subject": "Confirme sua inscrição para continuar recebendo ofertas!",
+      "true": "NOISE",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e46",
+      "subject": "Você esqueceu itens no carrinho",
+      "true": "NOISE",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e49",
+      "subject": "URGENTE!!! Sua conta será suspensa",
+      "true": "NOISE",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e50",
+      "subject": "Cartão pré-aprovado para você",
+      "true": "NOISE",
+      "pred": "ACTION"
+    }
+  ],
+  "latency_s": {
+    "mean": 1.0578552815200033,
+    "p95": 0.693845538000005
+  },
+  "unclassified": []
+}

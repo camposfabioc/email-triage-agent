@@ -1,0 +1,98 @@
+{
+  "n": 50,
+  "accuracy": 0.84,
+  "macro_f1": 0.8253111411006149,
+  "per_class": {
+    "ACTION": {
+      "precision": 0.8095238095238095,
+      "recall": 1.0,
+      "f1": 0.8947368421052632,
+      "support": 17
+    },
+    "FYI": {
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.888888888888889,
+      "support": 16
+    },
+    "NOISE": {
+      "precision": 1.0,
+      "recall": 0.5294117647058824,
+      "f1": 0.6923076923076924,
+      "support": 17
+    }
+  },
+  "confusion": {
+    "ACTION": {
+      "ACTION": 17,
+      "FYI": 0,
+      "NOISE": 0
+    },
+    "FYI": {
+      "ACTION": 0,
+      "FYI": 16,
+      "NOISE": 0
+    },
+    "NOISE": {
+      "ACTION": 4,
+      "FYI": 4,
+      "NOISE": 9
+    }
+  },
+  "backend": "ollama:gpt-oss:20b",
+  "misclassified": [
+    {
+      "id": "e36",
+      "subject": "João curtiu sua foto e mais 5 notificações",
+      "true": "NOISE",
+      "pred": "FYI"
+    },
+    {
+      "id": "e40",
+      "subject": "Avalie sua experiência recente",
+      "true": "NOISE",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e41",
+      "subject": "Webinar gratuito: escalando microsserviços",
+      "true": "NOISE",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e42",
+      "subject": "Você tem 1.200 pontos para trocar",
+      "true": "NOISE",
+      "pred": "FYI"
+    },
+    {
+      "id": "e43",
+      "subject": "Confirme sua inscrição para continuar recebendo ofertas!",
+      "true": "NOISE",
+      "pred": "ACTION"
+    },
+    {
+      "id": "e44",
+      "subject": "Pessoas que você talvez conheça",
+      "true": "NOISE",
+      "pred": "FYI"
+    },
+    {
+      "id": "e47",
+      "subject": "Novidades: temas e widgets",
+      "true": "NOISE",
+      "pred": "FYI"
+    },
+    {
+      "id": "e48",
+      "subject": "10 novas vagas para você",
+      "true": "NOISE",
+      "pred": "ACTION"
+    }
+  ],
+  "latency_s": {
+    "mean": 1.2062407996200022,
+    "p95": 1.9890800910000053
+  },
+  "unclassified": []
+}
