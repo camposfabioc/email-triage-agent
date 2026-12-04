@@ -16,7 +16,7 @@ In `src/emailtriage/classifier.py`:
 - `def _load_config() -> OllamaConfig:` reads `OLLAMA_HOST` (default `http://localhost:11434`) and `OLLAMA_MODEL` (default `qwen2.5:3b`) from env. No module-level env reads.
 
 ## 3. Prompt builders
-- Module-level constant `_SYSTEM_PROMPT` (PT-BR string): role definition, three category definitions with the wording from [../../REQ.md](../../REQ.md), two short few-shot examples per category, and an explicit JSON-only schema instruction.
+- Module-level constant `_SYSTEM_PROMPT` (PT-BR string): role definition, three category definitions with the wording from [../original-requirements.md](../original-requirements.md), two short few-shot examples per category, and an explicit JSON-only schema instruction.
 - `def _build_user_prompt(email: Email) -> str` — formats the truncated email block:
   ```
   From: <email.from_>

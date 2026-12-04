@@ -16,7 +16,7 @@ Phases are ordered so each one produces something runnable end-to-end before the
 
 ## Phase 2 — Local LLM classification
 - Implement `classifier.classify(email) -> {category, summary}` calling Ollama
-- Prompt design with the three categories and concrete examples from REQ.md
+- Prompt design with the three categories and concrete examples from original-requirements.md
 - Enforce JSON output; retry once on parse failure; fall back to `NOISE` with a flagged summary if both fail
 - Unit tests with fixed email fixtures (no live Ollama call — mock the HTTP layer)
 

@@ -23,7 +23,7 @@ Phase 2 is mergeable when **every** check below passes.
 ## Prompt
 - [ ] `_SYSTEM_PROMPT` mentions all three categories (`ACTION`, `FYI`, `NOISE`)
 - [ ] `_SYSTEM_PROMPT` contains an explicit Brazilian-Portuguese instruction (e.g. `português`)
-- [ ] `_SYSTEM_PROMPT` includes ≥ 2 few-shot examples per category drawn from the [REQ.md](../../REQ.md) flavor
+- [ ] `_SYSTEM_PROMPT` includes ≥ 2 few-shot examples per category drawn from the [REQ.md](../original-requirements.md) flavor
 - [ ] `_SYSTEM_PROMPT` includes an explicit JSON-only schema instruction (`{"category": "...", "summary": "..."}`)
 
 ## Unit tests

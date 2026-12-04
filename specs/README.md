@@ -29,3 +29,9 @@ and `validation.md` (how we knew it worked):
 
 Phases 1.5 and 5.5 were added as requirements grew and live in the roadmap rather than dated
 folders. The roadmap remains the source of truth for current scope.
+
+> **Note:** these are historical build records. References to `README.md` inside them
+> refer to what is now [`docs/setup.md`](../docs/setup.md) (setup) and
+> [`docs/runbook.md`](../docs/runbook.md) (Raspberry Pi operations); the top-level
+> README is the architecture overview. The original brief is
+> [`original-requirements.md`](original-requirements.md).

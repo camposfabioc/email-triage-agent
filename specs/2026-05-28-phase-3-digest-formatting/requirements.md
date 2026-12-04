@@ -101,7 +101,7 @@ No new dependencies. Standard library only.
 - Mission and principles: [../mission.md](../mission.md)
 - Stack and deployment target: [../tech-stack.md](../tech-stack.md)
 - Phase ordering: [../roadmap.md](../roadmap.md)
-- Original requirements (category definitions and digest line format): [../../REQ.md](../../REQ.md)
+- Original requirements (category definitions and digest line format): [../original-requirements.md](../original-requirements.md)
 - Phase 1 (`Email` dataclass, `Account` model): [../2026-05-18-phase-1-gmail-fetch/](../2026-05-18-phase-1-gmail-fetch/)
 - Phase 2 (`Classification` dataclass, fallback convention): [../2026-05-27-phase-2-llm-classification/](../2026-05-27-phase-2-llm-classification/)
 - Phase 2.5 (shape of the integrated pipeline input): [../2026-05-27-phase-2.5-fetch-classify-integration/](../2026-05-27-phase-2.5-fetch-classify-integration/)

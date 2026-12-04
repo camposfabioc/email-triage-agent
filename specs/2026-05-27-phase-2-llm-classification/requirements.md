@@ -8,7 +8,7 @@ Third slice of work toward the EmailTriage agent described in [../mission.md](..
 ### In scope
 - `Classification` dataclass with fields `category` (`ACTION` | `FYI` | `NOISE`) and `summary` (Brazilian Portuguese, 1 sentence)
 - `classifier.classify(email: Email) -> Classification` calling Ollama's `/api/chat` endpoint
-- Prompt design: task definition + the three categories with concrete examples drawn from [../../REQ.md](../../REQ.md) + a strict JSON schema instruction
+- Prompt design: task definition + the three categories with concrete examples drawn from [../original-requirements.md](../original-requirements.md) + a strict JSON schema instruction
 - JSON output enforced via Ollama's `format: "json"` and validated app-side (category enum + non-empty summary)
 - Retry-once on parse/validation failure; final fallback to `NOISE` with a flagged summary
 - Input truncation: subject + from + snippet + first 2000 chars of `body_text`
@@ -45,7 +45,7 @@ Third slice of work toward the EmailTriage agent described in [../mission.md](..
 ## Prompt outline (informational; final wording lives in code)
 - **System** (PT-BR):
   - Role: classificador de e-mails em três categorias.
-  - Categories with crisp definitions from [../../REQ.md](../../REQ.md):
+  - Categories with crisp definitions from [../original-requirements.md](../original-requirements.md):
     - `ACTION` — requer resposta, decisão ou tarefa (convites direcionados, atualizações de voo, consultas médicas, contas a pagar, etc.)
     - `FYI` — informações relevantes sem ação explícita (confirmações de compra, documentos compartilhados, etc.)
     - `NOISE` — irrelevante (newsletters, marketing, notificações automáticas, etc.)
@@ -68,5 +68,5 @@ No new env vars in this phase.
 - Mission and principles: [../mission.md](../mission.md)
 - Stack, model default, RPi deployment: [../tech-stack.md](../tech-stack.md)
 - Phase ordering: [../roadmap.md](../roadmap.md)
-- Original requirements (category definitions): [../../REQ.md](../../REQ.md)
+- Original requirements (category definitions): [../original-requirements.md](../original-requirements.md)
 - Phase 1 (`Email` dataclass shape): [../2026-05-18-phase-1-gmail-fetch/](../2026-05-18-phase-1-gmail-fetch/)
