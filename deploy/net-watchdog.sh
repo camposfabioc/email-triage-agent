@@ -7,7 +7,7 @@
 # after FAIL_LIMIT consecutive checks, it reboots. It reboots at most once per
 # REBOOT_COOLDOWN seconds, so a long router outage can't cause a reboot loop.
 #
-# Install: sudo bash deploy/install-pi-hardening.sh
+# Install: see docs/runbook.md, section "Hardening".
 # Logs:    journalctl -t net-watchdog
 
 set -u
