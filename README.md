@@ -93,7 +93,8 @@ Install steps, rollback and a symptom → cause table are in [docs/runbook.md](d
 
 Evaluated on [`evaluation/dataset.jsonl`](evaluation/dataset.jsonl): **50 synthetic
 emails** (17 ACTION, 16 FYI, 17 NOISE; Portuguese, some English), LLM-assisted and
-labelled according to the definitions in the classifier prompt (reviewed by the author). It includes deliberately
+labelled according to the definitions in the classifier prompt (labelling policy in
+[`evaluation/README.md`](evaluation/README.md)). It includes deliberately
 hard cases: security alerts, automatic payments, marketing that says "confirm now",
 phishing-style spam, and calendar updates. The harness calls the production
 `classify()` function, temperature 0, one run.
@@ -101,17 +102,20 @@ phishing-style spam, and calendar updates. The harness calls the production
 | Backend | Accuracy | Macro-F1 | ACTION P / R | FYI P / R | NOISE P / R |
 |---|---|---|---|---|---|
 | Keyword baseline (offline) | 66% | 0.66 | 0.58 / 0.82 | 0.53 / 0.50 | 1.00 / 0.65 |
-| **`qwen2.5:3b`** (what runs on the Pi) | 70% | 0.69 | 0.55 / 1.00 | 1.00 / 0.38 | 0.92 / 0.71 |
-| `gpt-oss:20b` (comparison only, too large for the Pi) | 84% | 0.83 | 0.81 / 1.00 | 0.80 / 1.00 | 1.00 / 0.53 |
+| **`qwen2.5:3b`** (what runs on the Pi) | 74% | 0.72 | 0.59 / 1.00 | 1.00 / 0.38 | 0.93 / 0.82 |
+| `gpt-oss:20b` (comparison only, too large for the Pi) | 84% | 0.83 | 0.74 / 1.00 | 0.89 / 1.00 | 1.00 / 0.53 |
 
 Reading the numbers:
 
 - The deployed 3B model is only modestly better than keyword rules overall. Its
-  failure mode is **over-flagging ACTION**: 100% ACTION recall but 55% precision.
+  failure mode is **over-flagging ACTION**: 100% ACTION recall but 59% precision.
   Receipts, bank statements and bookings (FYI) are pushed to ACTION, as is promotional
   mail that uses urgent wording. The cost is a noisier ACTION section, not missed mail.
 - The 20B model removes the FYI confusion, but all its remaining errors are NOISE items
   pushed up to FYI or ACTION (8 of 17; e.g. webinar and job-alert mail).
+- The set is small enough to be sensitive to the prompt: replacing only the sender domains
+  in the prompt's few-shot examples moved the 3B model from 70% to 74%. Treat differences of a
+  few points as noise.
 - Mean latency is about 1 s per email on a development desktop; it says nothing about Pi speed, which was not measured.
 
 Reproduce: `python -m evaluation.run_eval --backend ollama --model qwen2.5:3b`.
@@ -152,8 +156,7 @@ reserved `.example` domains (enforced by a test).
 ## Limitations
 
 - **Classification accuracy is modest** with the 3B model (see Results) and was only
-  measured on a small synthetic set: 50 items, labels from a single source (LLM-assisted,
-  author-reviewed), one run, so one email is worth 2 points. The set follows the same
+  measured on a small synthetic set: 50 items, labels from a single (LLM-assisted) source, one run, so one email is worth 2 points. The set follows the same
   category definitions as the prompt, which likely flatters the result. It says nothing about accuracy on real mail.
 - The prompt and the digest summaries are in Brazilian Portuguese; other languages
   are not evaluated.

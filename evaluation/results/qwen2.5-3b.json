@@ -1,12 +1,12 @@
 {
   "n": 50,
-  "accuracy": 0.7,
-  "macro_f1": 0.6845959595959595,
+  "accuracy": 0.74,
+  "macro_f1": 0.7198616600790513,
   "per_class": {
     "ACTION": {
-      "precision": 0.5483870967741935,
+      "precision": 0.5862068965517241,
       "recall": 1.0,
-      "f1": 0.7083333333333333,
+      "f1": 0.7391304347826086,
       "support": 17
     },
     "FYI": {
@@ -16,9 +16,9 @@
       "support": 16
     },
     "NOISE": {
-      "precision": 0.9230769230769231,
-      "recall": 0.7058823529411765,
-      "f1": 0.8000000000000002,
+      "precision": 0.9333333333333333,
+      "recall": 0.8235294117647058,
+      "f1": 0.8749999999999999,
       "support": 17
     }
   },
@@ -34,9 +34,9 @@
       "NOISE": 1
     },
     "NOISE": {
-      "ACTION": 5,
+      "ACTION": 3,
       "FYI": 0,
-      "NOISE": 12
+      "NOISE": 14
     }
   },
   "backend": "ollama:qwen2.5:3b",
@@ -102,12 +102,6 @@
       "pred": "ACTION"
     },
     {
-      "id": "e42",
-      "subject": "Você tem 1.200 pontos para trocar",
-      "true": "NOISE",
-      "pred": "ACTION"
-    },
-    {
       "id": "e43",
       "subject": "Confirme sua inscrição para continuar recebendo ofertas!",
       "true": "NOISE",
@@ -120,12 +114,6 @@
       "pred": "ACTION"
     },
     {
-      "id": "e49",
-      "subject": "URGENTE!!! Sua conta será suspensa",
-      "true": "NOISE",
-      "pred": "ACTION"
-    },
-    {
       "id": "e50",
       "subject": "Cartão pré-aprovado para você",
       "true": "NOISE",
@@ -133,8 +121,8 @@
     }
   ],
   "latency_s": {
-    "mean": 1.0578552815200033,
-    "p95": 0.693845538000005
+    "mean": 0.550005205919997,
+    "p95": 0.7082457710000654
   },
   "unclassified": []
 }

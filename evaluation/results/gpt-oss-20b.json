@@ -1,18 +1,18 @@
 {
   "n": 50,
   "accuracy": 0.84,
-  "macro_f1": 0.8253111411006149,
+  "macro_f1": 0.8278280542986426,
   "per_class": {
     "ACTION": {
-      "precision": 0.8095238095238095,
+      "precision": 0.7391304347826086,
       "recall": 1.0,
-      "f1": 0.8947368421052632,
+      "f1": 0.85,
       "support": 17
     },
     "FYI": {
-      "precision": 0.8,
+      "precision": 0.8888888888888888,
       "recall": 1.0,
-      "f1": 0.888888888888889,
+      "f1": 0.9411764705882353,
       "support": 16
     },
     "NOISE": {
@@ -34,8 +34,8 @@
       "NOISE": 0
     },
     "NOISE": {
-      "ACTION": 4,
-      "FYI": 4,
+      "ACTION": 6,
+      "FYI": 2,
       "NOISE": 9
     }
   },
@@ -63,7 +63,7 @@
       "id": "e42",
       "subject": "Você tem 1.200 pontos para trocar",
       "true": "NOISE",
-      "pred": "FYI"
+      "pred": "ACTION"
     },
     {
       "id": "e43",
@@ -72,10 +72,10 @@
       "pred": "ACTION"
     },
     {
-      "id": "e44",
-      "subject": "Pessoas que você talvez conheça",
+      "id": "e46",
+      "subject": "Você esqueceu itens no carrinho",
       "true": "NOISE",
-      "pred": "FYI"
+      "pred": "ACTION"
     },
     {
       "id": "e47",
@@ -91,8 +91,8 @@
     }
   ],
   "latency_s": {
-    "mean": 1.2062407996200022,
-    "p95": 1.9890800910000053
+    "mean": 0.9027515153999776,
+    "p95": 1.2453318949999357
   },
   "unclassified": []
 }

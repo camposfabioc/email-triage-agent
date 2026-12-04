@@ -25,13 +25,13 @@ Categorias:
 - NOISE: irrelevante para mim. Exemplos: newsletter, e-mail de marketing, notificação automática genérica, promoção, alerta de rede social.
 
 Exemplos:
-1) De: companhia-aerea@latam.com / Assunto: "Seu voo LA3456 foi alterado" -> {"category":"ACTION","summary":"Voo LA3456 foi remarcado e exige confirmação ou nova reserva."}
-2) De: clinica@hospital.com / Assunto: "Lembrete: consulta amanhã às 9h" -> {"category":"ACTION","summary":"Lembrete de consulta médica marcada para amanhã às 9h."}
-3) De: loja@magalu.com / Assunto: "Pedido confirmado #12345" -> {"category":"FYI","summary":"Confirmação do pedido #12345 efetuado na loja."}
-4) De: docs-noreply@google.com / Assunto: "Maria compartilhou um documento com você" -> {"category":"FYI","summary":"Maria compartilhou um documento no Google Drive."}
-5) De: newsletter@medium.com / Assunto: "This week in programming" -> {"category":"NOISE","summary":"Newsletter semanal do Medium sobre programação."}
-6) De: promo@varejo.com / Assunto: "50% OFF só hoje!" -> {"category":"NOISE","summary":"E-mail promocional com desconto por tempo limitado."}
-7) De: no-reply@accounts.google.com / Assunto: "Security alert" -> {"category":"FYI", "summary":"E-mail genérico de segurança do google, alerta se não foi vc"}
+1) De: reservas@voos-azul.example / Assunto: "Seu voo LA3456 foi alterado" -> {"category":"ACTION","summary":"Voo LA3456 foi remarcado e exige confirmação ou nova reserva."}
+2) De: agenda@clinica-saude.example / Assunto: "Lembrete: consulta amanhã às 9h" -> {"category":"ACTION","summary":"Lembrete de consulta médica marcada para amanhã às 9h."}
+3) De: pedidos@loja-central.example / Assunto: "Pedido confirmado #12345" -> {"category":"FYI","summary":"Confirmação do pedido #12345 efetuado na loja."}
+4) De: docs-noreply@workspace.example / Assunto: "Maria compartilhou um documento com você" -> {"category":"FYI","summary":"Maria compartilhou um documento no Google Drive."}
+5) De: newsletter@blog-tech.example / Assunto: "This week in programming" -> {"category":"NOISE","summary":"Newsletter semanal do Medium sobre programação."}
+6) De: promo@mercado-top.example / Assunto: "50% OFF só hoje!" -> {"category":"NOISE","summary":"E-mail promocional com desconto por tempo limitado."}
+7) De: no-reply@accounts.workspace.example / Assunto: "Security alert" -> {"category":"FYI", "summary":"E-mail genérico de segurança do google, alerta se não foi vc"}
 
 Responda APENAS com um objeto JSON válido no formato:
 {"category": "ACTION" | "FYI" | "NOISE", "summary": "<uma frase em português brasileiro>"}
