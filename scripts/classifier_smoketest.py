@@ -27,7 +27,7 @@ def _email(from_: str, subject: str, snippet: str, body: str) -> Email:
 
 SAMPLES: list[Email] = [
     _email(
-        from_="LATAM Airlines <noreply@latam.com>",
+        from_="Skyline Air <noreply@skyline-air.example>",
         subject="Alteração no seu voo LA3456",
         snippet="O horário do seu voo foi alterado. Confirme a nova reserva.",
         body=(
@@ -37,7 +37,7 @@ SAMPLES: list[Email] = [
         ),
     ),
     _email(
-        from_="Magazine Luiza <pedidos@magalu.com>",
+        from_="Loja Prisma <pedidos@loja-prisma.example>",
         subject="Pedido #98765 confirmado",
         snippet="Seu pedido foi recebido e está em separação.",
         body=(
@@ -46,7 +46,7 @@ SAMPLES: list[Email] = [
         ),
     ),
     _email(
-        from_="Medium Daily Digest <noreply@medium.com>",
+        from_="Dev Weekly <noreply@devweekly.example>",
         subject="This week in programming",
         snippet="Top stories curated for you.",
         body=(
